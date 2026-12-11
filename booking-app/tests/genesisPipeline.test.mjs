@@ -74,6 +74,38 @@ test('role inboxes and freemail are not founder emails', () => {
   assert.equal(emailMatchesOwner('john@gmail.com', person), true);
 });
 
+test('a single confirming source does not unlock paid finders unless finder_override is set', async () => {
+  let calls = 0;
+  const deps = {
+    anymailPerson: async () => { calls += 1; return { email: 'jamie@cafe.example', calls: [{ finder: 'anymail_person', stage: 'email', credits: 1 }] }; },
+    verifyEmail: async () => ({ result: 'ok' }),
+    fullEnrich: null,
+    prospeo: null,
+  };
+  const blocked = await enrichLead({
+    owner_name: 'Jamie Morgan',
+    owner_first: 'Jamie',
+    owner_last: 'Morgan',
+    owner_confidence: 'medium',
+    owner_sources: ['site'],
+    domain: 'cafe.example',
+  }, deps);
+  assert.equal(calls, 0);
+  assert.equal(blocked.skipped_finders, true);
+  const allowed = await enrichLead({
+    owner_name: 'Jamie Morgan',
+    owner_first: 'Jamie',
+    owner_last: 'Morgan',
+    owner_confidence: 'low',
+    owner_sources: ['harbor'],
+    finder_override: true,
+    domain: 'cafe.example',
+  }, deps);
+  assert.equal(calls, 1);
+  assert.equal(allowed.verification, 'ok');
+  assert.equal(allowed.email, 'jamie@cafe.example');
+});
+
 test('unconfirmed owners spend no finder or verifier credits', async () => {
   let called = false;
   const result = await enrichLead({
@@ -575,6 +607,31 @@ test('city search credits attach only to a business that passes the franchise ga
   assert.equal(out.franchises.length, 1);
 });
 
+test('one owner source stays Needs Founder even when confidence was marked medium', async () => {
+  let enriched = 0;
+  const out = await runGenesis({
+    businesses: [{ business_name: 'Quiet Shop', domain: 'quiet.example', city: 'Austin', owner_name: 'Jamie Morgan' }],
+  }, pipelineDeps({
+    discoverOne: async biz => ({ ...biz, owner_name: 'Jamie Morgan', owner_first: 'Jamie', owner_last: 'Morgan', owner_confidence: 'medium', owner_sources: ['site'], website_emails: [], discover_calls: [] }),
+    enrichOne: async () => { enriched += 1; throw new Error('finders must not run'); },
+  }));
+  assert.equal(enriched, 0);
+  assert.equal(out.leads[0].status, 'Needs Founder');
+});
+
+test('finder_override spends finders when the supplied first and last name were not confirmed twice', async () => {
+  let enriched = 0;
+  const out = await runGenesis({
+    businesses: [{ business_name: 'Quiet Shop', domain: 'quiet.example', city: 'Austin', owner_first_name: 'Jamie', owner_last_name: 'Morgan', finder_override: true }],
+  }, pipelineDeps({
+    discoverOne: async biz => ({ ...biz, owner_name: null, owner_first: null, owner_last: null, owner_confidence: 'low', owner_sources: ['site'], website_emails: [], discover_calls: [] }),
+    enrichOne: async biz => { enriched += 1; assert.equal(biz.finder_override, true); assert.equal(biz.owner_first, 'Jamie'); return { email: 'jamie@quiet.example', email_owner: 'Jamie Morgan', inbox_type: 'personal', verification: 'ok', email_source: 'anymail_person', enrichment_calls: [], flagged_emails: [] }; },
+  }));
+  assert.equal(enriched, 1);
+  assert.equal(out.leads[0].status, 'Enriched');
+  assert.equal(out.leads[0].email, 'jamie@quiet.example');
+});
+
 test('low confidence stays Needs Founder and skips finders and the icebreaker', async () => {
   let enriched = 0;
   let drafted = 0;
@@ -914,6 +971,7 @@ test('the genesis path does not import outreach or Smartlead, and paid routes re
     'pages/api/pipeline/test-anymail.js',
     'pages/api/pipeline/test-places.js',
     'pages/api/pipeline/outreach.js',
+    'pages/api/genesis/smartlead.js',
     'pages/api/dashboard/genesis-pipeline.js',
   ]) {
     assert.match(source(file), /requirePipelineAccess/, file);

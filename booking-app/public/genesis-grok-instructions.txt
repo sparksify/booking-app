@@ -43,6 +43,25 @@ After a timeout or network error, repeat exactly the same payload and Idempotenc
 An identical retry returns the existing receipt. A changed payload with the same key
 returns 409. A corrected submission needs a new key.
 
+Sourcing agents (Harbor, Claude, Scout, Donna, or a sheet import) use the same endpoint
+and add source_agent. brand_name may replace business_name. Example:
+
+{
+  "brand_name": "Example Coffee",
+  "website": "https://example.com",
+  "owner_first_name": "Jamie",
+  "owner_last_name": "Morgan",
+  "city": "Austin",
+  "state": "TX",
+  "source_agent": "Harbor"
+}
+
+That path runs the franchise gate first. A confirmed franchise is saved and is not
+emailed. Paid email finders run only after the owner's first and last name are
+confirmed by two or more sources, unless finder_override is true. Usable leads
+are queued for Smartlead. They are not sent until live mode is enabled.
+Do not send source_agent on the prequalified Grok example above.
+
 Outcomes:
 - ready_for_review: email passed verification; waits in Genesis Incoming Leads.
 - held_catch_all: email domain accepts arbitrary recipients; held for review.
@@ -50,8 +69,13 @@ Outcomes:
 - held_unverified: verification was unavailable or inconclusive; held for review.
 - no_email: discovery/enrichment finished without finding an email.
 - loaded: a Kanso user loaded the prospect into the existing outreach campaign.
-- skipped_duplicate: the contact already exists in the campaign system.
+- skipped_duplicate: the contact already exists in Genesis, the prospect list, or the campaign.
+- queued_for_smartlead: the franchise pipeline found a usable email. It loads when live mode is on.
+- franchise_blocked: the business is a confirmed franchise and will not be emailed.
+- needs_founder: the owner name is not confirmed by two sources, so no paid finder ran.
 
-Genesis skips scouting and franchise screening for these prequalified submissions.
-Submission itself does not send email. A Kanso user controls campaign loading.
+Prequalified Grok submissions, which omit source_agent, skip scouting and franchise screening.
+Those submissions do not send email; a Kanso user still controls that campaign load.
+Agent submissions with source_agent do run the franchise gate. They still do not send
+email until live mode is turned on.
 Keep the bearer token out of URLs, research notes, and public documents.

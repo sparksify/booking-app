@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 const field = { padding: '10px 12px', border: '1px solid #CBD5E1', borderRadius: 7, font: 'inherit', width: '100%', boxSizing: 'border-box' };
 const button = { background: '#0057FF', color: 'white', border: 0, borderRadius: 7, padding: '10px 15px', cursor: 'pointer', font: 'inherit', fontWeight: 600 };
-const labels = { ready_for_review: 'Verified · Ready for review', held_catch_all: 'Held · Catch-all email', held_invalid_email: 'Held · Invalid email', held_unverified: 'Held · Verification unavailable', no_email: 'No email found', loaded: 'Loaded to campaign', skipped_duplicate: 'Already in campaign', outreach_needs_review: 'Check campaign before retrying' };
+const labels = { ready_for_review: 'Verified · Ready for review', held_catch_all: 'Held · Catch-all email', held_invalid_email: 'Held · Invalid email', held_unverified: 'Held · Verification unavailable', held_not_usable: 'Held · Email is not usable', no_email: 'No email found', needs_founder: 'Needs a confirmed owner', loaded: 'Loaded to campaign', queued_for_smartlead: 'Usable · Queued for Smartlead', franchise_blocked: 'Franchise · Not emailed', skipped_duplicate: 'Duplicate · Not sent again', outreach_needs_review: 'Check campaign before retrying' };
 
 export default function GenesisIntake() {
   const [rows, setRows] = useState([]), [configured, setConfigured] = useState(null);
@@ -39,7 +39,7 @@ export default function GenesisIntake() {
   }
   return <section style={{ maxWidth: 1000 }}>
     <h2 style={{ margin: '0 0 8px', color: '#0F172A' }}>Incoming leads</h2>
-    <p style={{ color: '#64748B', lineHeight: 1.6 }}>Send businesses Grok has already researched and confirmed are independent. With an email, Genesis verifies it. Without an email, Genesis discovers the owner and runs email enrichment. Verified leads wait here for you to load into the campaign.</p>
+    <p style={{ color: '#64748B', lineHeight: 1.6 }}>Grok submissions still verify or enrich, then wait here for a manual campaign load. Harbor, Claude, Scout, Donna, and sheet imports that send <code>source_agent</code> run the franchise gate, the owner-name waterfall, and email verification. Usable leads queue for Smartlead and load only after live mode is turned on.</p>
     <details style={{ background: '#F1F5F9', padding: 16, borderRadius: 10, marginBottom: 20 }}>
       <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Connect Grok to Genesis</summary>
       <p>POST one business to <code style={{ overflowWrap: 'anywhere' }}>{origin}/api/genesis/intake</code></p>

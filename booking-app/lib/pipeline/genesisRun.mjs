@@ -1,5 +1,6 @@
 import { brandKey, domainOf, parseOwnerNames, personParts } from './ownerNames.mjs';
 import { enrichLead, leadStatusForContact, sumCredits } from './genesisEnrich.mjs';
+import { paidFinderAllowed } from './ownerGate.mjs';
 import { franchiseBrandRow, franchiseOverrideReason, recordedFranchiseCheck, retryDespiteTerminal } from './franchiseGate.mjs';
 
 const RETRYABLE = new Set(['Error', 'Pending', 'Enriching']);
@@ -44,7 +45,12 @@ export function normalizeBusiness(raw, defaults = {}) {
     industry: raw.industry || defaults.industry || null,
     website: website || (domain ? `https://${domain}` : null),
     domain,
-    owner_name: raw.owner_name || raw.owner || null,
+    owner_name: raw.owner_name || raw.owner || (raw.owner_first && raw.owner_last ? `${raw.owner_first} ${raw.owner_last}` : null),
+    owner_first: raw.owner_first || raw.owner_first_name || null,
+    owner_last: raw.owner_last || raw.owner_last_name || null,
+    finder_override: raw.finder_override === true,
+    state: raw.state ? String(raw.state).slice(0, 40) : null,
+    source_agent: raw.source_agent ? String(raw.source_agent).slice(0, 40) : null,
     phone: raw.phone || null,
     rating: raw.rating ?? null,
     review_count: raw.review_count ?? null,
@@ -295,16 +301,29 @@ export async function runGenesis(input, deps) {
       const franchiseCheck = recordedFranchiseCheck(filtered, biz.franchise_override);
       await deps.store.update(claimedId, { stage: 'discover', status: 'Enriching', stage_log: stageLog, franchise_check: franchiseCheck });
       const discovered = await deps.discoverOne({ ...biz, ...filtered, is_franchise: false });
-      const ownerName = discovered.owner_name || null;
-      const confirmed = discovered.owner_confidence === 'medium' || discovered.owner_confidence === 'high';
+      const ownerName = discovered.owner_name || biz.owner_name || null;
+      const enrichInput = {
+        ...biz,
+        ...discovered,
+        owner_name: ownerName,
+        owner_first: discovered.owner_first || biz.owner_first || null,
+        owner_last: discovered.owner_last || biz.owner_last || null,
+        owner_confidence: discovered.owner_confidence || 'low',
+        owner_sources: discovered.owner_sources,
+        finder_override: biz.finder_override === true,
+        domain: discovered.domain || biz.domain,
+        website_emails: discovered.website_emails || biz.website_emails,
+        website_email: discovered.website_email || biz.website_email,
+      };
+      const confirmed = paidFinderAllowed(enrichInput);
       calls = calls.concat(discovered.discover_calls || []);
       stageLog = logStage(stageLog, 'discover', { owner: ownerName, confidence: discovered.owner_confidence || 'low', sources: discovered.owner_sources || [] });
       await deps.store.update(claimedId, {
         stage: 'discover',
         status: confirmed ? 'Enriching' : 'Needs Founder',
         owner_name: ownerName,
-        owner_first: discovered.owner_first || null,
-        owner_last: discovered.owner_last || null,
+        owner_first: enrichInput.owner_first,
+        owner_last: enrichInput.owner_last,
         owner_role: discovered.owner_role || null,
         owner_confidence: discovered.owner_confidence || 'low',
         owner_sources: discovered.owner_sources || [],
@@ -323,14 +342,7 @@ export async function runGenesis(input, deps) {
       });
 
       const enriched = confirmed
-        ? await deps.enrichOne({
-          ...biz,
-          ...discovered,
-          owner_name: ownerName,
-          domain: discovered.domain || biz.domain,
-          website_emails: discovered.website_emails || biz.website_emails,
-          website_email: discovered.website_email || biz.website_email,
-        })
+        ? await deps.enrichOne(enrichInput)
         : { email: null, inbox_type: null, email_source: 'not_found', verification: null, verification_detail: {}, hold_reason: 'needs_founder', enrichment_calls: [], flagged_emails: (discovered.website_emails || []).map(email => ({ email, reason: 'unconfirmed_owner', source: 'website_email' })), skipped_finders: true };
       calls = calls.concat(enriched.enrichment_calls || []);
       stageLog = logStage(stageLog, 'enrich', {
@@ -369,8 +381,8 @@ export async function runGenesis(input, deps) {
         status,
         franchise_check: franchiseCheck,
         owner_name: ownerName,
-        owner_first: discovered.owner_first || null,
-        owner_last: discovered.owner_last || null,
+        owner_first: enrichInput.owner_first,
+        owner_last: enrichInput.owner_last,
         owner_role: discovered.owner_role || null,
         owner_confidence: discovered.owner_confidence || 'low',
         owner_sources: discovered.owner_sources || [],
@@ -387,6 +399,8 @@ export async function runGenesis(input, deps) {
         hold_reason: keepEmail ? null : (enriched.hold_reason || (confirmed ? 'no_personal_email' : 'needs_founder')),
         signal: discovered.signal || null,
         website_excerpt: discovered.website_excerpt || null,
+        state: biz.state || null,
+        source_agent: biz.source_agent || null,
         icebreaker,
         icebreaker_sent: false,
         calls,

@@ -13,6 +13,11 @@ export default async function handler(req, res) {
     const { data, error } = await db.from('genesis_leads').select(COLUMNS).eq('dry_run', false).order('updated_at', { ascending: false }).limit(500);
     if (error) return res.status(500).json({ error: error.message });
     const leads = data || [];
+    const extra = await db.from('genesis_leads').select('id, state, source_agent, smartlead_status, smartlead_campaign_id, smartlead_loaded_at').eq('dry_run', false).limit(500);
+    if (!extra.error) {
+      const byId = new Map((extra.data || []).map(row => [row.id, row]));
+      for (const lead of leads) Object.assign(lead, byId.get(lead.id) || {});
+    }
     const brandResult = await db.from('franchise_brands').select('id, brand, brand_key, domain, city, evidence_url, evidence_kind, evidence_detail, confidence, found_at, source, external_id, scout_candidate_id, override_reason, overridden_at').order('found_at', { ascending: false }).limit(500);
     if (req.query.format === 'franchises') {
       if (brandResult.error) return res.status(500).json({ error: brandResult.error.message });

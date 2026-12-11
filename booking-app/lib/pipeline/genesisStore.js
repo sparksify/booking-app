@@ -31,6 +31,28 @@ export async function findExistingLead(db, lead) {
   return null;
 }
 
+function missingColumnName(error) {
+  const message = error?.message || '';
+  const match = message.match(/'([^']+)' column/i);
+  return match ? match[1] : null;
+}
+
+/** Drops a column the live database has not migrated yet, then retries the rest of the patch. */
+export async function updateLead(db, id, patch) {
+  let body = { ...patch };
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const { data, error } = await db.from('genesis_leads').update({
+      ...body,
+      updated_at: new Date().toISOString(),
+    }).eq('id', id).select().single();
+    if (!error) return data;
+    const column = missingColumnName(error);
+    if (!column || !Object.prototype.hasOwnProperty.call(body, column)) throw error;
+    delete body[column];
+  }
+  throw new Error('Genesis could not save this lead');
+}
+
 function canRetry(existing, lead) {
   return RETRYABLE.has(existing.status) || retryDespiteTerminal(existing, lead);
 }
@@ -87,12 +109,7 @@ export function createGenesisStore(db) {
       return { duplicate: false, row: data };
     },
     async update(id, patch) {
-      const { data, error } = await db.from('genesis_leads').update({
-        ...patch,
-        updated_at: new Date().toISOString(),
-      }).eq('id', id).select().single();
-      if (error) throw error;
-      return data;
+      return updateLead(db, id, patch);
     },
   };
 }

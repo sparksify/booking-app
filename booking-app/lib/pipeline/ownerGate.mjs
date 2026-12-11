@@ -15,6 +15,22 @@ export function isConfirmedOwner(biz) {
   return biz?.owner_confidence === 'medium' || biz?.owner_confidence === 'high';
 }
 
+/**
+ * Paid email finders run only after a full owner name is confirmed by two or more
+ * independent sources. finder_override is the explicit exception and still requires
+ * a first and last name. Supplied names are not a confirming source.
+ */
+export function paidFinderAllowed(biz) {
+  const person = ownerPerson(biz);
+  if (!person?.first || !person?.last) return false;
+  if (biz?.finder_override === true) return true;
+  if (Array.isArray(biz?.owner_sources)) {
+    const sources = new Set(biz.owner_sources.filter(source => source && source !== 'supplied'));
+    if (sources.size < 2) return false;
+  }
+  return isConfirmedOwner(biz);
+}
+
 export function ownerPerson(biz) {
   if (biz?.owner_first && biz?.owner_last) return personParts(`${biz.owner_first} ${biz.owner_last}`);
   return parseOwnerNames(biz?.owner_name || '').map(personParts).find(Boolean) || null;
