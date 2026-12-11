@@ -3,7 +3,9 @@ import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/pages/api/auth/[...nextauth]';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { getPermissions } from '@/lib/role';
-import { normalizeIntake, firstStage, intakeError, verifiedResult, finalStatus } from './genesisIntake.mjs';
+import { normalizeIntake, firstStage, intakeError, verifiedResult, finalStatus, usesGenesisPipeline, intakeToGenesisBusiness, genesisIntakeOutcome } from './genesisIntake.mjs';
+import { executeGenesis } from '@/lib/pipeline/runGenesis';
+import { findIntakeDuplicate } from '@/lib/pipeline/intakeDedupe.mjs';
 import { readPublicPage } from './genesisPublicPage';
 import { discoverOne } from '@/pages/api/pipeline/discover';
 import { enrichOne, verifyEmail } from '@/pages/api/pipeline/enrich';
@@ -41,6 +43,7 @@ export function receipt(row) {
     website: row.payload.website, city: row.payload.city,
     research_notes: row.payload.research_notes, franchise_information: row.payload.franchise_information,
     verification: row.result?.verification || null,
+    source_agent: row.payload?.source_agent || null,
     outcome: row.status === 'complete' ? row.result?.outreach_status || finalStatus(row.result || {}) : null,
     last_error: row.last_error, created_at: row.created_at,
     status_url: `/api/genesis/intake?id=${row.id}`,
@@ -95,6 +98,47 @@ export async function processIntake(db, candidate, deps = {}) {
     let result, stage;
     if (claimed.stage === 'verify') {
       result = verifiedResult(input, await (deps.verifyEmail || verifyEmail)(input.email, { strict: true })); stage = 'save';
+    } else if (claimed.stage === 'discover' && usesGenesisPipeline(claimed.payload)) {
+      const duplicate = await (deps.findIntakeDuplicate || findIntakeDuplicate)(db, claimed.payload);
+      if (duplicate) {
+        await update({
+          status: 'complete',
+          result: {
+            ...claimed.payload,
+            deduped: duplicate,
+            outreach_status: duplicate.reason === 'franchise' ? 'franchise_blocked' : 'skipped_duplicate',
+            loadable: false,
+          },
+          attempts: 0,
+          last_error: null,
+        });
+        return;
+      }
+      const run = await (deps.executeGenesis || executeGenesis)({
+        businesses: [{ ...intakeToGenesisBusiness(claimed.payload), external_id: `intake:${claimed.request_key}` }],
+        source: claimed.payload.source_agent || 'intake',
+      }, db);
+      const lead = (run.leads || []).find(item => !item.deduped) || run.leads?.[0] || null;
+      const outcome = lead?.deduped ? 'skipped_duplicate' : (lead?.hold_reason === 'franchise' ? 'franchise_blocked' : genesisIntakeOutcome(lead));
+      await update({
+        status: 'complete',
+        result: {
+          business_name: claimed.payload.business_name,
+          owner_name: lead?.owner_name || claimed.payload.owner_name,
+          email: lead?.email || null,
+          verification: lead?.verification || null,
+          inbox_type: lead?.inbox_type || null,
+          hold_reason: lead?.hold_reason || null,
+          genesis_lead_id: lead?.id || null,
+          genesis_status: lead?.status || null,
+          outreach_status: outcome,
+          loadable: outcome === 'queued_for_smartlead',
+          deduped: !!lead?.deduped,
+        },
+        attempts: 0,
+        last_error: null,
+      });
+      return;
     } else if (claimed.stage === 'discover') {
       if (!deps.discoverOne && !process.env.ANTHROPIC_API_KEY) throw new Error('Discovery unavailable');
       result = await (deps.discoverOne || discoverOne)(input, { readPage: readPublicPage }); stage = 'enrich';

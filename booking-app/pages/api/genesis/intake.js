@@ -1,6 +1,7 @@
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { hasBearer, submitIntake, receipt, dbData } from '@/lib/genesisIntakeServer';
-import { intakeError } from '@/lib/genesisIntake.mjs';
+import { intakeError, normalizeIntake, usesGenesisPipeline } from '@/lib/genesisIntake.mjs';
+import { findIntakeDuplicate } from '@/lib/pipeline/intakeDedupe.mjs';
 
 export const config = { api: { bodyParser: { sizeLimit: '32kb' } } };
 
@@ -13,6 +14,25 @@ export default async function handler(req, res) {
     if (req.method === 'POST') {
       if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw intakeError('Content-Type must be application/json.', 415);
       const result = await submitIntake(db, req.body, req.headers['idempotency-key']);
+      if (!result.duplicate && usesGenesisPipeline(normalizeIntake(req.body))) {
+        try {
+          const duplicate = await findIntakeDuplicate(db, normalizeIntake(req.body));
+          if (duplicate) {
+            const row = dbData(await db.from('genesis_intake').update({
+              status: 'complete',
+              result: {
+                deduped: duplicate,
+                outreach_status: duplicate.reason === 'franchise' ? 'franchise_blocked' : 'skipped_duplicate',
+                loadable: false,
+              },
+              attempts: 0,
+              last_error: null,
+              updated_at: new Date().toISOString(),
+            }).eq('id', result.id).eq('status', 'queued').select().maybeSingle());
+            if (row) return res.status(200).json({ ...receipt(row), duplicate: true, deduped: duplicate });
+          }
+        } catch { /* The worker repeats this check before any paid lookup. */ }
+      }
       return res.status(result.duplicate ? 200 : 202).json(result);
     }
     if (typeof req.query.id !== 'string' || !/^[a-f\d-]{36}$/i.test(req.query.id)) throw intakeError('A valid receipt id is required.');

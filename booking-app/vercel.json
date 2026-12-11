@@ -11,6 +11,7 @@
     "pages/api/cron/fcc-reminders.js": { "maxDuration": 120 },
     "pages/api/dashboard/fcc/index.js": { "maxDuration": 120 },
     "pages/api/cron/genesis-intake.js": { "maxDuration": 300 },
+    "pages/api/genesis/smartlead.js": { "maxDuration": 300 },
     "pages/api/dashboard/genesis-intake.js": { "maxDuration": 300 }
   },
   "crons": [

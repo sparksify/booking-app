@@ -154,6 +154,60 @@ test('concurrent workers claim a stage only once', async () => {
   assert.equal(calls, 1); assert.equal(db.tables.genesis_intake[0].stage, 'save');
 });
 
+test('agent payloads keep the legacy shape stable and enter the franchise pipeline', async () => {
+  const legacy = pure.normalizeIntake(lead);
+  assert.equal(legacy.source, 'grok');
+  assert.equal(legacy.brand_name, undefined);
+  assert.equal(pure.firstStage(legacy), 'verify');
+  const agent = pure.normalizeIntake({
+    brand_name: 'Example Coffee', website: 'https://example.com', owner_first_name: 'Jamie', owner_last_name: 'Morgan',
+    city: 'Austin', state: 'TX', source_agent: 'Harbor', finder_override: true, source: 'trusted',
+  });
+  assert.equal(agent.business_name, 'Example Coffee');
+  assert.equal(agent.owner_name, 'Jamie Morgan');
+  assert.equal(agent.source_agent, 'Harbor');
+  assert.equal(agent.source, 'Harbor');
+  assert.equal(agent.state, 'TX');
+  assert.equal(agent.finder_override, true);
+  assert.equal(pure.usesGenesisPipeline(agent), true);
+  assert.equal(pure.firstStage(agent), 'discover');
+  const db = memoryDB();
+  const s = server();
+  await s.submitIntake(db, { brand_name: 'Example Coffee', website: 'https://example.com', city: 'Austin', source_agent: 'Donna' }, 'donna:example-001');
+  assert.equal(db.tables.genesis_intake[0].stage, 'discover');
+  let genesis = 0;
+  let discovered = 0;
+  await s.processIntake(db, structuredClone(db.tables.genesis_intake[0]), {
+    findIntakeDuplicate: async () => null,
+    executeGenesis: async input => {
+      genesis += 1;
+      assert.equal(input.source, 'Donna');
+      assert.equal(input.businesses[0].external_id, 'intake:donna:example-001');
+      return { leads: [{ id: 'lead-1', deduped: false, business_name: 'Example Coffee', owner_name: 'Jamie Morgan', owner_first: 'Jamie', owner_last: 'Morgan', owner_confidence: 'high', email: 'jamie@example.com', inbox_type: 'personal', verification: 'ok', status: 'Enriched' }] };
+    },
+    discoverOne: async () => { discovered += 1; throw new Error('legacy discover'); },
+  });
+  assert.equal(genesis, 1);
+  assert.equal(discovered, 0);
+  assert.equal(db.tables.genesis_intake[0].status, 'complete');
+  assert.equal(db.tables.genesis_intake[0].result.outreach_status, 'queued_for_smartlead');
+  assert.equal(db.tables.pipeline_prospects.length, 0);
+});
+
+test('a known franchise is saved as blocked and does not run enrichment', async () => {
+  const db = memoryDB();
+  const s = server();
+  await s.submitIntake(db, { brand_name: 'Chain Coffee', website: 'https://chain.example', city: 'Austin', source_agent: 'Claude' }, 'claude:chain-001');
+  let genesis = 0;
+  await s.processIntake(db, structuredClone(db.tables.genesis_intake[0]), {
+    findIntakeDuplicate: async () => ({ table: 'pipeline_franchises', reason: 'franchise', id: 'brand-1' }),
+    executeGenesis: async () => { genesis += 1; throw new Error('must not enrich a franchise'); },
+  });
+  assert.equal(genesis, 0);
+  assert.equal(db.tables.genesis_intake[0].status, 'complete');
+  assert.equal(db.tables.genesis_intake[0].result.outreach_status, 'franchise_blocked');
+});
+
 test('campaign loading requires verification and atomically prevents double submission', async () => {
   const names = ['SMARTLEAD_API_KEY', 'SMARTLEAD_CAMPAIGN_ID', 'ANTHROPIC_API_KEY'];
   const saved = names.map(name => process.env[name]); names.forEach(name => { process.env[name] = 'synthetic'; });

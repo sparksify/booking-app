@@ -3,7 +3,7 @@
   "info": {
     "title": "Kanso Genesis Intake",
     "version": "1.0.0",
-    "description": "Submit prequalified independent businesses. Email supplied: verification only. No email: owner discovery and enrichment. No scouting or franchise screening. Verified leads wait for campaign review."
+    "description": "Submit one business. Payloads with source_agent or brand_name enter the franchise gate, owner-name waterfall, and email verification, then queue for Smartlead. Other payloads keep the original verify-or-discover path and wait for review."
   },
   "servers": [
     {
@@ -47,13 +47,37 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "business_name"
-                ],
+                "description": "Send business_name or brand_name. Also supply at least one of email, website, owner_name, owner first and last name, phone, or city. source_agent routes the lead through the franchise gate before any paid lookup.",
                 "properties": {
                   "business_name": {
                     "type": "string",
                     "maxLength": 250
+                  },
+                  "brand_name": {
+                    "type": "string",
+                    "maxLength": 250,
+                    "description": "Accepted instead of business_name. Sending it routes the lead through the franchise pipeline."
+                  },
+                  "owner_first_name": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "owner_last_name": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "state": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "source_agent": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "description": "Harbor, Claude, Scout, Donna, or the sheet importer name. Required for the centralized franchise pipeline."
+                  },
+                  "finder_override": {
+                    "type": "boolean",
+                    "description": "Set true only to spend paid email-finder credits when the owner first and last name are known but fewer than two sources confirmed them."
                   },
                   "owner_name": {
                     "type": "string",
@@ -98,8 +122,7 @@
                       false
                     ]
                   }
-                },
-                "description": "Also supply at least one of email, website, owner_name, phone, or city. Omit email if it is not known."
+                }
               }
             }
           }

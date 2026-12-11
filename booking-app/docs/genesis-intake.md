@@ -7,31 +7,79 @@ The signed-in form and review inbox are under **Genesis Agent → Incoming Leads
 
 ## Routing
 
-One prequalified independent business per request. `business_name` is required,
-plus an email, website, owner name, phone, or city. Optional research, franchise
-potential, industry, and contact fields are retained. An existing franchise is rejected.
+One business per request. `business_name` or `brand_name` is required, plus an
+email, website, owner name, phone, or city.
+
+Prequalified Grok submissions omit `source_agent`. Those keep the original path:
 
 * With email: verify only with MillionVerifier; skip owner discovery and enrichment.
 * Without email: existing owner discovery → existing email enrichment waterfall.
-* Both paths skip scout/filter and save into `pipeline_prospects`.
-* Only verified addresses or the existing verified vendor results become ready for
-  review. Missing verifier, catch-all, invalid, and inconclusive addresses stay held.
-* The inbox's **Load into outreach campaign** button uses the existing Genesis
-  sequence writer and Smartlead campaign. Submission does not automatically send.
+* Both paths save into `pipeline_prospects` and wait for review.
+* The inbox's **Load into outreach campaign** button still uses the older sequence
+  writer and `SMARTLEAD_CAMPAIGN_ID`. That button is not the Genesis Smartlead bridge.
+
+Harbor, Claude, Scout, Donna, and sheet imports send `source_agent` (and usually
+`brand_name`, `owner_first_name`, `owner_last_name`, `city`, and `state`). That
+path:
+
+* Dedupes against `genesis_leads`, `pipeline_prospects`, and confirmed franchises
+  (`franchise_brands`, also exposed as the `pipeline_franchises` view).
+* Runs the franchise gate before any name or email lookup. A confirmed franchise
+  is saved on `franchise_brands` and is never sent to Smartlead.
+* Runs the owner-name waterfall. Paid finders (Anymail, FullEnrich, Prospeo) run
+  only when the first and last name are confirmed by two or more sources.
+  `finder_override: true` is the explicit exception and still requires both names.
+* Keeps verified work emails, confirmed-owner freemail, and confirmed-owner
+  catch-all addresses on the business domain. Role inboxes stay rejected.
+* Queues usable leads for Smartlead. Nothing is sent until live mode is on.
 
 ## Deployment
 
-1. Apply `supabase/migrations/20260917115046_genesis_intake.sql` to the Kanso database.
-   Existing pipeline migrations 029 and 030 must already be applied.
-2. Set a new random `GENESIS_INTAKE_API_KEY` server environment variable (at least
-   32 random bytes). Share only this scoped token with Grok; never database keys.
-3. Ensure `CRON_SECRET` is configured. The Vercel cron calls
-   `/api/cron/genesis-intake` every minute. This requires a Vercel plan that supports
-   per-minute schedules. Previews deliberately do not process the queue.
-4. Ensure `MILLIONVERIFIER_API_KEY` and existing discovery/enrichment credentials
-   are configured. Outreach additionally uses existing `SMARTLEAD_API_KEY`,
-   `SMARTLEAD_CAMPAIGN_ID`, and `ANTHROPIC_API_KEY`.
-5. Deploy the app. Check a real submission only with an authorized test business.
+Apply this in the Supabase SQL editor before the new code serves traffic. It is
+safe to run more than once, and it creates `genesis_intake` when
+`20260917115046_genesis_intake.sql` was never applied:
+
+`supabase/migrations/20261211190000_genesis_smartlead_bridge.sql`
+
+`genesis_leads`, `pipeline_prospects`, and `franchise_brands` must already exist
+(migrations `029_pipeline.sql`, `20261022170000_genesis_leads.sql`, and
+`20261022220000_franchise_brands.sql`).
+
+Set these Vercel environment variables on the production project:
+
+| Variable | Required for | Notes |
+| --- | --- | --- |
+| `GENESIS_INTAKE_API_KEY` | Agent intake | Random token, at least 32 bytes. Share only this with sourcing agents. The intake cron returns 200 and skips the queue when it is missing. |
+| `CRON_SECRET` | Intake cron | Vercel sends it as a bearer token. When it is missing the cron returns 200 and does no work, so an unconfigured project does not fail every minute. |
+| `SMARTLEAD_API_KEY` | Live Smartlead loads | Used by the bridge and by the older manual outreach route. |
+| `GENESIS_SMARTLEAD_CAMPAIGN_ID` | Live Smartlead loads | Campaign that contains the approved 3-step sequence. The bridge never falls back to `SMARTLEAD_CAMPAIGN_ID`. |
+| `GENESIS_SMARTLEAD_LIVE` | Turning sends on | Must be the literal `true`. Until then the cron and the push endpoint do not call Smartlead. |
+| `SMARTLEAD_WEBHOOK_SECRET` | Reply webhook | `POST /api/webhooks/pipeline-reply` checks `x-smartlead-signature` or `Authorization` against this value when it is set. |
+| `SLACK_WEBHOOK_URL` | Reply alerts | Incoming `INTERESTED` and `QUESTION` replies are posted here. Replies are still saved when it is empty. |
+| `PROSPEO_API_KEY` | Paid email finder | Last finder in the owner-name waterfall. Skipped when the key is empty, and never called unless the owner first and last name are confirmed by two sources or `finder_override` is true. |
+
+Also keep the existing enrichment credentials (`MILLIONVERIFIER_API_KEY`,
+`ANTHROPIC_API_KEY`, `ANYMAIL_FINDER_API_KEY`, `FULLENRICH_API_KEY`, `SERP_API_KEY`).
+`SMARTLEAD_CAMPAIGN_ID` remains the
+older manual pipeline campaign. Do not point `GENESIS_SMARTLEAD_CAMPAIGN_ID` at
+that campaign unless that campaign has the approved `halloway.co/franchiseyourbusiness`
+sequence rather than the white-paper copy.
+
+The intake cron is `GET /api/cron/genesis-intake` every minute. Previews do not
+process the queue. After a lead is usable, the same cron loads it only when
+`GENESIS_SMARTLEAD_LIVE=true`.
+
+Dry-run the bridge before that, with a signed-in pipeline user or `CRON_SECRET`:
+
+`POST /api/genesis/smartlead` with `{ "dry_run": true }`
+
+The response lists who would be loaded and includes the approved sequence. It
+does not call Smartlead. To write that sequence onto the campaign once, post
+`{ "dry_run": false, "sync_sequence": true }` after live mode is on. Later loads
+only add leads. A failed or ambiguous Smartlead response sets
+`smartlead_status` to `outreach_needs_review` and is not retried until
+`retry_held` is true. `smartlead_loaded_at` and `smartlead_campaign_id` are
+written only after Smartlead accepts the lead.
 
 The API fails closed until its token is configured. Its status endpoint requires
 the same bearer token. The form uses the existing active-member and Genesis-page

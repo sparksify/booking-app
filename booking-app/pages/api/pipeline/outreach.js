@@ -1,5 +1,9 @@
 export const config = { maxDuration: 300 };
 
+// Legacy manual pipeline. It drafts the older white-paper sequence into SMARTLEAD_CAMPAIGN_ID.
+// Franchise Genesis does not call this route. Usable genesis_leads go through
+// POST /api/genesis/smartlead, which uses the approved halloway.co sequence and
+// GENESIS_SMARTLEAD_CAMPAIGN_ID only.
 import { DEFAULT_STYLE_INSTRUCTIONS, draftSequence } from '@/lib/pipeline/icebreaker';
 import { requirePipelineAccess } from '@/lib/scout/auth';
 

@@ -1,5 +1,5 @@
 import { parseOwnerNames, personParts } from './ownerNames.mjs';
-import { domainsAlign, emailMatchesBusiness, emailMatchesOwner, inboxKind, isConfirmedOwner } from './ownerGate.mjs';
+import { domainsAlign, emailMatchesBusiness, emailMatchesOwner, inboxKind, paidFinderAllowed } from './ownerGate.mjs';
 
 export function sumCredits(calls) {
   return (calls || []).reduce((total, call) => total + (Number(call.credits) || 0), 0);
@@ -41,8 +41,9 @@ function pack(biz, fields, tried, calls, flagged) {
  * A verified founder inbox on a business domain wins immediately.
  * Otherwise a founder-matching catch-all is kept ahead of founder freemail
  * (a freemail that matches the owner, or a non-role website freemail that carries the business name).
- * Role inboxes are never contacts. Accepted freemail and catch-all stay unloadable
- * so they are not counted as verified business-founder emails.
+ * Role inboxes are never contacts. Accepted freemail and catch-all keep loadable
+ * false here so the legacy outreach flag stays off. The Smartlead bridge treats
+ * confirmed-owner freemail and confirmed-owner catch-all on the business domain as usable.
  * No web search runs in this stage. Unconfirmed owners spend no finder credits.
  */
 
@@ -66,7 +67,7 @@ function peopleFor(biz) {
 export async function enrichLead(biz, deps) {
   const people = peopleFor(biz);
   const person = people[0] || null;
-  const confirmed = isConfirmedOwner(biz) && people.length > 0;
+  const confirmed = paidFinderAllowed(biz) && people.length > 0;
   const tried = [];
   const calls = [];
   const flagged = [];
