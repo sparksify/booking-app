@@ -1,499 +1,755 @@
-import { useState, useEffect, useRef } from "react";
+import Head from 'next/head';
+import Link from 'next/link';
+import { useEffect, useMemo, useState } from 'react';
+import BrandLogo from '@/components/BrandLogo';
+import SidebarUser from '@/components/SidebarUser';
+import { visibleNav } from '@/lib/nav';
+import { guardDashboardPage } from '@/lib/pageAccess';
+import { getSupabaseAdmin } from '@/lib/supabase';
+import { readGenesisRoom } from '@/lib/pipeline/genesisRoomQuery.mjs';
+import { mergeGaps, sequencePreview, SEQUENCE_URL } from '@/lib/pipeline/genesisSequencePreview.mjs';
 
-const T = {
-  navy:"#0D1B2E",navyMid:"#112240",blue:"#0057FF",blueBright:"#2D7EFF",
-  teal:"#00C2A8",green:"#10B981",greenLight:"#D1FAE5",orange:"#F59E0B",
-  purple:"#8B5CF6",purpleLight:"#EDE9FE",gray50:"#F8FAFC",gray100:"#F1F5F9",
-  gray200:"#E2E8F0",gray300:"#CBD5E1",gray400:"#94A3B8",gray500:"#64748B",
-  gray700:"#334155",gray900:"#0F172A",white:"#FFFFFF",
+const FALLBACK = {
+  generated_at: null,
+  warnings: [],
+  kpis: { total_brands: 0, ready: 0, sent: 0, warm_replies: 0, excluded: 0 },
+  source_agents: [],
+  brands: [],
+  replies: [],
+  excluded: [],
+};
+const PAGE_SIZES = [25, 50, 100];
+const STAGES = ['All', 'Ready / Enriched', 'Sent / Loaded', 'Replied', 'Staged / Queued', 'Hold', 'No Match'];
+const EMAILS = ['All', 'Has Email', 'Verified', 'Freemail', 'Catch-all', 'No Email'];
+const STAGE_RANK = { 'Ready / Enriched': 0, 'Sent / Loaded': 1, Replied: 2, 'Staged / Queued': 3, Hold: 4, 'No Match': 5 };
+const EMAIL_RANK = { Verified: 0, Freemail: 1, 'Catch-all': 2, 'Has Email': 3, 'No Email': 4 };
+const TONE = {
+  'Ready / Enriched': 'good',
+  'Sent / Loaded': 'info',
+  Replied: 'warm',
+  'Staged / Queued': 'wait',
+  Hold: 'bad',
+  'No Match': 'muted',
+  Verified: 'good',
+  Freemail: 'info',
+  'Catch-all': 'wait',
+  'Has Email': 'info',
+  'No Email': 'muted',
+  INTERESTED: 'good',
+  NOT_NOW: 'wait',
+  QUESTION: 'info',
+  NOT_INTERESTED: 'bad',
+  good: 'good',
+  bad: 'bad',
+  muted: 'muted',
+};
+const CLASS_LABEL = { INTERESTED: 'Interested', NOT_NOW: 'Not now', QUESTION: 'Question', NOT_INTERESTED: 'Not interested', UNCLASSIFIED: 'Unclassified' };
+const GATE_REASON = {
+  no_email: 'No email on the row',
+  franchise: 'Blocked as a franchise',
+  role_inbox: 'Role inbox, not a founder',
+  missing_first_name: 'Missing a first name',
+  unconfirmed_owner: 'Owner is not confirmed by two sources',
+  not_usable: 'Email is not a usable founder inbox',
 };
 
-function MapViz({ state, city }) {
-  const [pulse, setPulse] = useState(0);
-  const [pins, setPins] = useState([]);
-  const PP = [
-    {x:580,y:160},{x:420,y:200},{x:680,y:280},{x:310,y:340},{x:510,y:320},
-    {x:740,y:180},{x:460,y:430},{x:620,y:420},{x:350,y:480},{x:550,y:490},
-  ];
-  useEffect(() => {
-    const iv = setInterval(() => setPulse(p => (p+1)%100), 60);
-    return () => clearInterval(iv);
-  }, []);
-  useEffect(() => {
-    if (state === "running") {
-      let i = 0;
-      const t = setInterval(() => { if (i < PP.length) { setPins(p=>[...p,i]); i++; } else clearInterval(t); }, 400);
-      return () => clearInterval(t);
-    } else { setPins(PP.map((_,i)=>i)); }
-  }, [state]);
-  const cx=550, cy=320;
-  const r1=60+(pulse%30)*2, r2=110+(pulse%40)*2, r3=160+(pulse%50)*2;
-  const a1=Math.max(0,0.35-(pulse%30)*0.013);
-  const a2=Math.max(0,0.2-(pulse%40)*0.006);
-  const a3=Math.max(0,0.1-(pulse%50)*0.003);
+function formatWhen(iso) {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago',
+  }).format(date);
+}
+
+function titleCase(value) {
+  return String(value || '').replace(/[_-]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+}
+
+function formatScore(value) {
+  if (value == null) return '—';
+  return Number.isInteger(value) ? String(value) : String(Math.round(value * 10) / 10);
+}
+
+function compareValues(a, b, dir) {
+  if (a == null && b == null) return 0;
+  if (a == null) return 1;
+  if (b == null) return -1;
+  const result = typeof a === 'number' && typeof b === 'number'
+    ? a - b
+    : String(a).localeCompare(String(b), undefined, { sensitivity: 'base', numeric: true });
+  return dir === 'asc' ? result : -result;
+}
+
+function brandValue(brand, key) {
+  if (key === 'place') return brand.place || '';
+  if (key === 'source') return `${brand.source_group} ${brand.source_agent || ''}`;
+  if (key === 'stage') return STAGE_RANK[brand.stage] ?? 9;
+  if (key === 'email_status') return EMAIL_RANK[brand.email_status] ?? 9;
+  if (key === 'fit_score') return brand.fit_score;
+  if (key === 'updated_at') return brand.updated_at || '';
+  return brand.brand || '';
+}
+
+function matchesStage(brand, stage) {
+  if (stage === 'All') return true;
+  if (stage === 'Sent / Loaded') return brand.loaded;
+  return brand.stage === stage;
+}
+
+function matchesSource(brand, source) {
+  if (source === 'All') return true;
+  if (source === 'Genesis' || source === 'Intake Queue' || source === 'Historical') return brand.source_group === source;
+  return brand.source_agent === source;
+}
+
+function matchesEmail(brand, email) {
+  if (email === 'All') return true;
+  if (email === 'Has Email') return brand.email_status !== 'No Email';
+  return brand.email_status === email;
+}
+
+function Pill({ children, tone = 'muted' }) {
+  return <span className={`pill ${TONE[tone] || tone || 'muted'}`}>{children}</span>;
+}
+
+function EmailBody({ text }) {
+  const parts = String(text || '').split(SEQUENCE_URL);
   return (
-    <div style={{position:"relative",width:"100%",height:"100%",borderRadius:16,overflow:"hidden",background:T.navy}}>
-      <svg width="100%" height="100%" viewBox="0 0 860 560" preserveAspectRatio="xMidYMid slice">
-        <defs>
-          <radialGradient id="g1" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#0057FF" stopOpacity="0.3"/>
-            <stop offset="100%" stopColor="#0D1B2E" stopOpacity="0"/>
-          </radialGradient>
-          <radialGradient id="g2" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#00C2A8" stopOpacity="0.6"/>
-            <stop offset="100%" stopColor="#0057FF" stopOpacity="0"/>
-          </radialGradient>
-          <filter id="glow">
-            <feGaussianBlur stdDeviation="3" result="b"/>
-            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-          </filter>
-          <pattern id="gr" width="40" height="40" patternUnits="userSpaceOnUse">
-            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(45,126,255,0.07)" strokeWidth="0.5"/>
-          </pattern>
-        </defs>
-        <rect width="860" height="560" fill={T.navy}/>
-        <rect width="860" height="560" fill="url(#gr)"/>
-        <ellipse cx={cx} cy={cy} rx="320" ry="220" fill="url(#g1)"/>
-        <circle cx={cx} cy={cy} r={r1} fill="none" stroke={"rgba(0,87,255,"+a1+")"} strokeWidth="1.5"/>
-        <circle cx={cx} cy={cy} r={r2} fill="none" stroke={"rgba(0,87,255,"+a2+")"} strokeWidth="1"/>
-        <circle cx={cx} cy={cy} r={r3} fill="none" stroke={"rgba(0,87,255,"+a3+")"} strokeWidth="0.5"/>
-        <circle cx={cx} cy={cy} r="80" fill="none" stroke="rgba(0,87,255,0.1)" strokeWidth="1" strokeDasharray="4 6"/>
-        <circle cx={cx} cy={cy} r="160" fill="none" stroke="rgba(0,87,255,0.07)" strokeWidth="1" strokeDasharray="4 8"/>
-        <circle cx={cx} cy={cy} r="240" fill="none" stroke="rgba(0,87,255,0.04)" strokeWidth="1" strokeDasharray="4 10"/>
-        {pins.slice(1).map(i => {
-          const f=PP[0], to=PP[i];
-          return <path key={"a"+i} d={"M "+f.x+" "+f.y+" Q "+((f.x+to.x)/2)+" "+(Math.min(f.y,to.y)-50)+" "+to.x+" "+to.y} fill="none" stroke="rgba(0,87,255,0.4)" strokeWidth="1"/>;
-        })}
-        <circle cx={cx} cy={cy} r="35" fill="url(#g2)"/>
-        <circle cx={cx} cy={cy} r="6" fill="#00C2A8" filter="url(#glow)" opacity="0.9"/>
-        {PP.map((pos,i) => {
-          if (!pins.includes(i)) return null;
-          return (
-            <g key={"p"+i}>
-              <circle cx={pos.x} cy={pos.y} r="8" fill={i%2===0?T.blueBright:T.teal} opacity="0.2"/>
-              <circle cx={pos.x} cy={pos.y} r="4" fill={i%2===0?T.blueBright:T.teal} opacity="0.8"/>
-            </g>
-          );
-        })}
-        <text x={cx} y={cy+28} textAnchor="middle" fill="rgba(255,255,255,0.45)" fontSize="10" fontWeight="600" letterSpacing="3">
-          {(city||"MARKET").toUpperCase()}
-        </text>
-        {[[180,130],[720,90],[100,380],[780,440],[240,510],[700,500],[150,250],[780,320],[380,80],[650,380]].map(([x,y],i)=>(
-          <circle key={"n"+i} cx={x} cy={y} r="2" fill={T.teal} opacity={0.25+Math.sin(pulse*0.1+i)*0.15}/>
-        ))}
-      </svg>
-      <div style={{position:"absolute",top:14,left:14,background:"rgba(255,255,255,0.1)",backdropFilter:"blur(8px)",border:"1px solid rgba(255,255,255,0.15)",borderRadius:8,padding:"5px 12px",display:"flex",alignItems:"center",gap:6}}>
-        <div style={{width:6,height:6,borderRadius:"50%",background:T.teal}}/>
-        <span style={{color:T.white,fontSize:11,fontWeight:600,letterSpacing:"0.05em"}}>AI PROSPECT MAPPING</span>
-      </div>
-      {state==="running"&&(
-        <div style={{position:"absolute",top:14,right:14,background:"rgba(16,185,129,0.15)",border:"1px solid rgba(16,185,129,0.4)",borderRadius:8,padding:"5px 12px",display:"flex",alignItems:"center",gap:6}}>
-          <div style={{width:6,height:6,borderRadius:"50%",background:T.green}}/>
-          <span style={{color:T.green,fontSize:11,fontWeight:700}}>LIVE</span>
-        </div>
-      )}
-      {state==="running"&&(
-        <div style={{position:"absolute",bottom:14,left:14,background:"rgba(13,27,46,0.88)",backdropFilter:"blur(12px)",border:"1px solid rgba(45,126,255,0.2)",borderRadius:10,padding:"12px 16px",minWidth:155}}>
-          <div style={{color:T.gray400,fontSize:11,marginBottom:4}}>Market Coverage</div>
-          <div style={{color:T.white,fontSize:26,fontWeight:700,lineHeight:1}}>67%</div>
-          <div style={{marginTop:8,height:3,background:"rgba(255,255,255,0.1)",borderRadius:2}}>
-            <div style={{width:"67%",height:"100%",background:"linear-gradient(90deg,"+T.blue+","+T.teal+")",borderRadius:2}}/>
-          </div>
-        </div>
-      )}
-      <div style={{position:"absolute",bottom:14,right:14,background:"rgba(13,27,46,0.88)",backdropFilter:"blur(12px)",border:"1px solid rgba(45,126,255,0.15)",borderRadius:10,padding:"10px 14px"}}>
-        {[{c:T.blueBright,l:state==="running"?"High-fit venues":"High-fit zones",v:state==="running"?"24":null},{c:T.teal,l:state==="running"?"Potential matches":"Emerging areas",v:state==="running"?"87":null},{c:T.orange,l:state==="running"?"Filtered out":"Opportunity density",v:state==="running"?"163":null},{c:T.gray400,l:state==="running"?"Still scanning":"Market coverage",v:null}].map(({c,l,v})=>(
-          <div key={l} style={{display:"flex",alignItems:"center",gap:8,marginBottom:5}}>
-            <div style={{width:7,height:7,borderRadius:"50%",background:c,flexShrink:0}}/>
-            <span style={{color:"rgba(255,255,255,0.7)",fontSize:11}}>{l}</span>
-            {v?<span style={{color:T.white,fontSize:11,fontWeight:600,marginLeft:"auto"}}>{v}</span>:<div style={{marginLeft:"auto",width:20,height:2,borderTop:"1.5px dashed rgba(255,255,255,0.2)"}}/>}
-          </div>
+    <pre className="emailBody">
+      {parts.map((part, index) => (
+        <span key={index}>
+          {part}
+          {index < parts.length - 1 ? <a href={SEQUENCE_URL} target="_blank" rel="noreferrer">{SEQUENCE_URL}</a> : null}
+        </span>
+      ))}
+    </pre>
+  );
+}
+
+function SequencePreview({ lead, compact = false }) {
+  const steps = useMemo(() => sequencePreview(lead), [lead]);
+  const [day, setDay] = useState(0);
+  const [variant, setVariant] = useState('A');
+  const step = steps.find(item => item.day === day) || steps[0];
+  const chosen = step?.variants.find(item => item.label === variant) || step?.variants[0];
+  const gaps = mergeGaps(lead);
+  if (!step || !chosen) return null;
+  return (
+    <div className={compact ? 'sequence compact' : 'sequence'}>
+      <div className="dayTabs" role="tablist" aria-label="Sequence step">
+        {steps.map(item => (
+          <button key={item.step} type="button" role="tab" aria-selected={item.day === step.day} className={item.day === step.day ? 'on' : ''} onClick={() => { setDay(item.day); setVariant('A'); }}>
+            Day {item.day}
+          </button>
         ))}
       </div>
-      {state==="idle"&&(
-        <div style={{position:"absolute",bottom:0,left:0,right:0,padding:"0 28px 28px",background:"linear-gradient(to top,rgba(13,27,46,0.95),transparent)"}}>
-          <h2 style={{color:T.white,fontSize:26,fontWeight:700,margin:"0 0 10px",lineHeight:1.2}}>Find the next Hot Brand</h2>
-          <p style={{color:"rgba(255,255,255,0.6)",fontSize:13,margin:"0 0 12px",maxWidth:340,lineHeight:1.5}}>Launch Genesis to discover franchise-ready businesses, identify operators, and build outreach-ready prospect lists.</p>
-          <div style={{color:"rgba(255,255,255,0.35)",fontSize:11}}>Secure. Compliant. Built for franchise growth.</div>
-        </div>
-      )}
-      {state==="running"&&(
-        <div style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-60%)",textAlign:"center",pointerEvents:"none"}}>
-          <div style={{color:T.white,fontSize:15,fontWeight:600}}>Scanning <span style={{color:T.teal}}>{city||"your market"}</span></div>
-          <div style={{color:"rgba(255,255,255,0.5)",fontSize:12,marginTop:4}}>Discovering franchise-ready businesses</div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Stepper({ state, step }) {
-  const steps=[
-    {l:"Scout",sub:state==="complete"?"30 scanned":"Map the market"},
-    {l:"Filter",sub:state==="complete"?"29 independent":"Qualify opportunities"},
-    {l:"Discover",sub:state==="complete"?"28 names found":"Find high-fit businesses"},
-    {l:"Enrich",sub:state==="complete"?"25 emails found":"Gather intel & contacts"},
-    {l:"Outreach",sub:state==="complete"?"21 ready":"Prepare to connect"},
-  ];
-  const gs=i=>{if(state==="idle")return"idle";if(state==="complete")return"done";if(i<step)return"done";if(i===step)return"active";return"queued";};
-  return (
-    <div style={{display:"flex",alignItems:"center",padding:"14px 24px",background:T.white,borderBottom:"1px solid "+T.gray200,flexShrink:0}}>
-      {steps.map((s,i)=>{const st=gs(i);return(
-        <div key={s.l} style={{display:"flex",alignItems:"center",flex:1}}>
-          <div style={{display:"flex",alignItems:"center",gap:10,flex:"0 0 auto"}}>
-            <div style={{width:30,height:30,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:700,flexShrink:0,background:st==="done"?T.greenLight:st==="active"?"rgba(0,87,255,0.1)":T.gray100,border:st==="done"?"2px solid "+T.green:st==="active"?"2px solid "+T.blue:"2px solid "+T.gray300,color:st==="done"?T.green:st==="active"?T.blue:T.gray400,boxShadow:st==="active"?"0 0 0 3px rgba(0,87,255,0.12)":"none"}}>
-              {st==="done"?"OK":s.l[0]}
-            </div>
-            <div>
-              <div style={{fontSize:12,fontWeight:600,color:st==="idle"||st==="queued"?T.gray400:st==="done"?T.gray700:T.blue}}>{s.l}</div>
-              <div style={{fontSize:11,color:st==="done"&&state==="complete"?T.green:T.gray400}}>{s.sub}</div>
-            </div>
-          </div>
-          {i<steps.length-1&&<div style={{flex:1,height:2,margin:"0 10px",background:st==="done"?T.green:st==="active"?"linear-gradient(90deg,"+T.blue+","+T.gray200+")":T.gray200,borderRadius:1}}/>}
-        </div>
-      );})}
-      {state==="complete"&&(
-        <div style={{marginLeft:14,flexShrink:0,padding:"7px 14px",background:T.greenLight,border:"1px solid rgba(16,185,129,0.3)",borderRadius:10}}>
-          <div style={{color:T.green,fontSize:12,fontWeight:700}}>Pipeline complete</div>
-          <div style={{color:T.green,fontSize:10,opacity:0.7}}>All steps finished</div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function KpiCard({ number, label, sub, color, accent }) {
-  return (
-    <div style={{background:T.white,border:"1px solid "+T.gray200,borderRadius:12,padding:"16px 18px",flex:1,minWidth:0}}>
-      <div style={{width:32,height:32,borderRadius:8,background:accent||T.gray100,marginBottom:8}}/>
-      <div style={{fontSize:26,fontWeight:700,color:color||T.gray900,lineHeight:1}}>{number}</div>
-      <div style={{fontSize:11,fontWeight:600,color:T.gray500,marginTop:2,textTransform:"uppercase",letterSpacing:"0.05em"}}>{label}</div>
-      {sub&&<div style={{fontSize:11,color:T.gray400,marginTop:3}}>{sub}</div>}
-    </div>
-  );
-}
-
-function ProspectCard({ biz }) {
-  return (
-    <div style={{background:T.white,border:"1px solid "+T.gray200,borderRadius:14,overflow:"hidden",marginBottom:14,boxShadow:"0 1px 3px rgba(0,0,0,0.04)"}}>
-      <div style={{display:"flex"}}>
-        <div style={{width:150,flexShrink:0,background:"linear-gradient(135deg,"+biz.c1+","+biz.c2+")",display:"flex",alignItems:"center",justifyContent:"center",minHeight:150,fontSize:13,color:T.white,fontWeight:700,textAlign:"center",padding:14}}>
-          {biz.name.split(" ").map(w=>w[0]).join("").slice(0,3)}
-        </div>
-        <div style={{flex:1,padding:"16px 18px"}}>
-          <div style={{display:"flex",alignItems:"flex-start",gap:12}}>
-            <div style={{textAlign:"center",flexShrink:0}}>
-              <div style={{width:54,height:54,borderRadius:"50%",border:"3px solid "+T.blue,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(0,87,255,0.05)"}}>
-                <span style={{fontSize:17,fontWeight:700,color:T.blue}}>{biz.score}</span>
-              </div>
-              <div style={{fontSize:10,color:T.gray400,marginTop:3}}>Fit Score</div>
-              <div style={{fontSize:10,color:T.green,fontWeight:600,marginTop:1}}>{biz.scoreLabel}</div>
-            </div>
-            <div style={{flex:1}}>
-              <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginBottom:4}}>
-                <span style={{fontSize:15,fontWeight:700,color:T.gray900}}>{biz.name}</span>
-                <span style={{fontSize:11,fontWeight:600,color:T.green,background:T.greenLight,padding:"2px 8px",borderRadius:20}}>Validated</span>
-                <span style={{fontSize:11,fontWeight:600,color:T.blue,background:"rgba(0,87,255,0.08)",padding:"2px 8px",borderRadius:20}}>Verified</span>
-              </div>
-              <div style={{fontSize:12,color:T.blue,fontWeight:500,marginBottom:5}}>{biz.owner} - Owner</div>
-              <div style={{display:"flex",gap:14,marginBottom:6}}>
-                <span style={{fontSize:12,color:T.gray500}}>{biz.email}</span>
-                <span style={{fontSize:12,color:T.gray500}}>{biz.phone}</span>
-              </div>
-              <div style={{fontSize:11,color:T.gray400,marginBottom:6}}>{biz.category} - 1 Location - Independent</div>
-              <div style={{fontSize:12,color:T.gray500,lineHeight:1.5}}>{biz.desc}</div>
-            </div>
-          </div>
-        </div>
-        <div style={{width:200,flexShrink:0,borderLeft:"1px solid "+T.gray100,padding:"16px 14px",display:"flex",flexDirection:"column",gap:10}}>
-          <div style={{display:"flex",alignItems:"center",gap:4}}>
-            <span style={{color:T.orange}}>*</span>
-            <span style={{fontSize:17,fontWeight:700,color:T.gray900}}>{biz.rating}</span>
-            <span style={{fontSize:11,color:T.gray400}}>{biz.reviews} reviews</span>
-          </div>
-          <div style={{display:"flex",flexDirection:"column",gap:4}}>
-            {biz.signals.map(s=><span key={s} style={{fontSize:11,color:T.gray500,background:T.gray50,border:"1px solid "+T.gray200,borderRadius:6,padding:"3px 8px"}}>{s}</span>)}
-          </div>
-          <div style={{marginTop:"auto"}}>
-            <div style={{display:"flex",alignItems:"center",gap:5,marginBottom:7}}>
-              <div style={{width:6,height:6,borderRadius:"50%",background:T.green}}/>
-              <span style={{fontSize:12,fontWeight:600,color:T.green}}>Outreach Ready</span>
-            </div>
-            <div style={{fontSize:11,color:T.gray400,marginBottom:9}}>Best contact: Email</div>
-            <button style={{width:"100%",padding:"8px 0",background:T.blue,color:T.white,border:"none",borderRadius:8,fontSize:13,fontWeight:600,cursor:"pointer"}}>View Prospect</button>
-            <button style={{width:"100%",marginTop:5,padding:"6px 0",background:"transparent",color:T.gray500,border:"1px solid "+T.gray200,borderRadius:8,fontSize:12,cursor:"pointer"}}>Add to List</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export default function GenesisAgentPage() {
-  const [state,setState]=useState("idle");
-  const [city,setCity]=useState("");
-  const [industry,setIndustry]=useState("");
-  const [elapsed,setElapsed]=useState(0);
-  const [step,setStep]=useState(0);
-  const [feed,setFeed]=useState([]);
-  const [kpis,setKpis]=useState({s:0,q:0,o:0,e:0,p:0});
-  const timer=useRef(null);
-
-  const industries=["Food & Beverage","Fitness","Health & Wellness","Beauty & Personal Care","Pet Services","Auto Services","Home Services","Senior Care","Cleaning Services","Children's Education","Real Estate Services","Marketing & Media"];
-
-  const feedData=[
-    {color:T.blueBright,title:"Discovered: The Twisted Fork",desc:"Independent - American - 45 seats",time:"3:42 PM"},
-    {color:T.gray400,title:"Filtered out: Pizza Palace Reno",desc:"Low fit: Limited growth potential",time:"3:42 PM"},
-    {color:T.purple,title:"Identified: Arturo Torres",desc:"Owner / Operator",time:"3:41 PM"},
-    {color:T.green,title:"Verified email found",desc:"michael@twistedfork915.com - Deliverable",time:"3:41 PM"},
-    {color:T.blueBright,title:"Discovered: The Kitchen Table Reno",desc:"Independent - Brunch - 38 seats",time:"3:41 PM"},
-    {color:T.gray400,title:"Filtered out: Sweet Treats Bakery",desc:"Low fit: Not scalable concept",time:"3:40 PM"},
-  ];
-
-  const runScan=()=>{
-    if(!city||!industry)return;
-    setState("running");setElapsed(0);setStep(0);setFeed([]);setKpis({s:0,q:0,o:0,e:0,p:0});
-    let t=0;
-    timer.current=setInterval(()=>{
-      t++;
-      setElapsed(t);
-      if(t===3)setStep(1);if(t===6)setStep(2);if(t===10)setStep(3);if(t===15)setStep(4);
-      setKpis({s:Math.min(128,t*9),q:Math.min(46,t*3),o:Math.min(31,t*2),e:Math.min(19,Math.floor(t*1.3)),p:Math.min(12,Math.floor(t*0.8))});
-      if(t<=feedData.length)setFeed(feedData.slice(0,t));
-      if(t>=18){clearInterval(timer.current);setState("complete");}
-    },1000);
-  };
-
-  const prospects=[
-    {name:"The Twisted Fork",score:95,scoreLabel:"Excellent",owner:"Arturo Torres",email:"michael@twistedfork915.com",phone:"(775) 853-6033",category:"Casual Dining",rating:4.5,reviews:175,desc:"Modern American cuisine with a Latin twist. Strong local following with high repeat business and prime downtown location.",signals:["Multiple competitors nearby","High online engagement","Consistent review growth"],c1:"#1a1a2e",c2:"#16213e"},
-    {name:"The Kitchen Table Reno",score:92,scoreLabel:"Excellent",owner:"Alexander Alioto",email:"info@thekitchentablereno.com",phone:"(775) 384-3959",category:"Breakfast & Brunch",rating:4.5,reviews:205,desc:"Beloved neighborhood brunch spot with creative farm-to-table dishes and an exceptionally loyal customer base.",signals:["High customer loyalty","Strong weekend traffic","Franchise competitors present"],c1:"#1a2f1a",c2:"#1a3a1a"},
-  ];
-
-  const fmt=s=>Math.floor(s/60)+"m "+(s%60)+"s";
-
-  return (
-    <div style={{display:"flex",height:"100vh",fontFamily:"'Inter',-apple-system,BlinkMacSystemFont,sans-serif",background:T.gray50,position:"fixed",top:0,left:0,right:0,bottom:0,zIndex:9999,overflow:"hidden"}}>
-
-      <aside style={{width:196,background:T.white,borderRight:"1px solid "+T.gray200,display:"flex",flexDirection:"column",flexShrink:0}}>
-        <div style={{padding:"18px 14px 14px",display:"flex",alignItems:"center",gap:8}}>
-          <div style={{width:26,height:26,background:"linear-gradient(135deg,"+T.blue+","+T.teal+")",borderRadius:6,display:"flex",alignItems:"center",justifyContent:"center"}}>
-            <span style={{color:T.white,fontWeight:900,fontSize:12}}>K</span>
-          </div>
-          <span style={{fontWeight:700,fontSize:15,color:T.gray900}}>kanso</span>
-        </div>
-        <nav style={{padding:"4px 8px",flex:1}}>
-          {["Dashboard","Meetings","CQ Recovery","Nurture","Prospecting","Leads","Settings"].map(l=>(
-            <div key={l} style={{padding:"7px 10px",borderRadius:7,cursor:"pointer",color:T.gray500,fontSize:13,marginBottom:1}}>{l}</div>
+      <p className="delay">{step.delay_in_days ? `${step.delay_in_days} days after the previous email · day ${step.day}` : 'Sends immediately'}{step.step > 1 ? ' · same thread' : ''}</p>
+      {step.variants.length > 1 && (
+        <div className="variantTabs">
+          {step.variants.map(item => (
+            <button key={item.label} type="button" className={item.label === chosen.label ? 'on' : ''} onClick={() => setVariant(item.label)}>Subject {item.label} · 50%</button>
           ))}
-          <div style={{margin:"12px 10px 6px",fontSize:10,fontWeight:700,color:T.gray400,letterSpacing:"0.08em",textTransform:"uppercase"}}>AI Workflows</div>
-          <div style={{padding:"8px 10px",borderRadius:7,background:"rgba(0,87,255,0.06)",cursor:"pointer",color:T.blue,fontSize:13,fontWeight:600,borderLeft:"3px solid "+T.blue}}>Genesis Agent</div>
-        </nav>
-        <div style={{padding:"10px 8px",borderTop:"1px solid "+T.gray100}}>
-          <div style={{display:"flex",alignItems:"center",gap:8,padding:"7px 10px"}}>
-            <div style={{width:26,height:26,borderRadius:"50%",background:"linear-gradient(135deg,"+T.blue+","+T.purple+")",display:"flex",alignItems:"center",justifyContent:"center",color:T.white,fontSize:11,fontWeight:700,flexShrink:0}}>S</div>
-            <div>
-              <div style={{fontSize:12,fontWeight:600,color:T.gray700}}>Steve Sparks</div>
-              <div style={{fontSize:10,color:T.gray400}}>ssparks@thefranchis...</div>
-            </div>
+        </div>
+      )}
+      <div className="subjectLine">
+        <span>Subject</span>
+        <strong>{chosen.subject || 'Blank in Smartlead, so this stays in the same thread'}</strong>
+      </div>
+      {step.thread_subject ? <p className="threadNote">The recipient still sees <strong>{step.thread_subject}</strong> on the thread.</p> : null}
+      {gaps.length > 0 && <p className="gapNote">This lead is missing {gaps.join(', ')}. Those merge fields stay visible below.</p>}
+      <EmailBody text={chosen.body} />
+    </div>
+  );
+}
+
+function Drawer({ brand, onClose }) {
+  useEffect(() => {
+    function onKey(event) { if (event.key === 'Escape') onClose(); }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const gate = brand.send_gate?.ok
+    ? 'Passes the current send gate'
+    : GATE_REASON[brand.send_gate?.reason] || 'Does not pass the current send gate';
+  return (
+    <div className="overlay" onClick={onClose}>
+      <aside className="drawer" role="dialog" aria-modal="true" aria-label={brand.brand} onClick={event => event.stopPropagation()}>
+        <header>
+          <div>
+            <p className="eyebrow">{brand.source_group}{brand.source_agent ? ` · ${titleCase(brand.source_agent)}` : ''}</p>
+            <h2>{brand.brand}</h2>
+            <p className="where">{brand.place || 'Location not stored'}</p>
           </div>
+          <button type="button" className="close" onClick={onClose} aria-label="Close details">Close</button>
+        </header>
+        <div className="drawerBody">
+          <div className="badgeRow">
+            <Pill tone={brand.stage}>{brand.stage}</Pill>
+            <Pill tone={brand.email_status}>{brand.email_status}</Pill>
+            {brand.loaded ? <Pill tone="info">Loaded</Pill> : null}
+          </div>
+
+          <section>
+            <h3>Owner and contact</h3>
+            <dl>
+              <div><dt>Owner</dt><dd>{brand.owner || '—'}</dd></div>
+              <div><dt>Role</dt><dd>{brand.owner_role || '—'}</dd></div>
+              <div><dt>Confidence</dt><dd>{brand.owner_confidence ? titleCase(brand.owner_confidence) : '—'}</dd></div>
+              <div><dt>Email</dt><dd>{brand.email || '—'}</dd></div>
+              <div><dt>Email status</dt><dd>{[brand.email_status, brand.inbox_type, brand.verification].filter(Boolean).join(' · ')}</dd></div>
+              <div><dt>Phone</dt><dd>{brand.owner_phone || '—'}</dd></div>
+              <div><dt>Website</dt><dd>{brand.website ? <a href={brand.website} target="_blank" rel="noreferrer">{brand.domain || brand.website}</a> : '—'}</dd></div>
+              <div><dt>City / state</dt><dd>{brand.place || '—'}</dd></div>
+              <div><dt>Industry</dt><dd>{brand.industry || '—'}</dd></div>
+            </dl>
+          </section>
+
+          <section>
+            <h3>Why it fits</h3>
+            <dl>
+              <div><dt>Fit score</dt><dd>{formatScore(brand.fit_score)}</dd></div>
+              <div><dt>Rating</dt><dd>{brand.rating == null ? '—' : Number(brand.rating).toFixed(1)}</dd></div>
+              <div><dt>Reviews</dt><dd>{brand.review_count == null ? '—' : brand.review_count.toLocaleString('en-US')}</dd></div>
+              <div><dt>Locations</dt><dd>{brand.locations == null ? '—' : brand.locations.toLocaleString('en-US')}</dd></div>
+              <div><dt>Franchise gate</dt><dd>{brand.franchise_gate?.label || 'Not recorded'}{brand.franchise_gate?.detail ? ` · ${brand.franchise_gate.detail}` : ''}</dd></div>
+              <div><dt>Send gate</dt><dd>{gate}</dd></div>
+            </dl>
+            <h4>Signal</h4>
+            {brand.signal ? <blockquote>{brand.signal}</blockquote> : <p className="quiet">No signal quote is stored on this record.</p>}
+            {brand.notes ? <><h4>Notes</h4><blockquote>{brand.notes}</blockquote></> : null}
+            {brand.signal_urls?.length > 0 && (
+              <>
+                <h4>Sources</h4>
+                <ul className="links">{brand.signal_urls.map(url => <li key={url}><a href={url} target="_blank" rel="noreferrer">{url}</a></li>)}</ul>
+              </>
+            )}
+            {brand.owner_sources?.length > 0 && (
+              <>
+                <h4>Owner verification</h4>
+                <ul className="links">{brand.owner_sources.map(source => <li key={`${source.label}-${source.url || ''}`}>{source.url ? <a href={source.url} target="_blank" rel="noreferrer">{source.label}</a> : source.label}</li>)}</ul>
+              </>
+            )}
+          </section>
+
+          <section>
+            <h3>Pipeline</h3>
+            <dl>
+              <div><dt>Status</dt><dd>{brand.status_detail || '—'}</dd></div>
+              <div><dt>Smartlead</dt><dd>{brand.smartlead_status || 'Not loaded'}</dd></div>
+              <div><dt>Campaign</dt><dd>{brand.smartlead_campaign_id || '—'}</dd></div>
+              <div><dt>Loaded at</dt><dd>{formatWhen(brand.smartlead_loaded_at)}</dd></div>
+              <div><dt>Updated</dt><dd>{formatWhen(brand.updated_at)}</dd></div>
+              {brand.hold_reason ? <div><dt>Hold</dt><dd>{brand.hold_reason}</dd></div> : null}
+              {brand.last_error ? <div><dt>Last error</dt><dd>{brand.last_error}</dd></div> : null}
+              {brand.attempts != null ? <div><dt>Attempts</dt><dd>{brand.attempts}</dd></div> : null}
+            </dl>
+          </section>
+
+          <section>
+            <h3>Messages</h3>
+            {brand.loaded ? <p className="quiet">This row is marked loaded. The exact body Smartlead sent is not stored here. The sequence below is the active copy for new sends.</p> : <p className="quiet">The sequence below is the active copy. It is not a record of a past send unless this row is marked loaded.</p>}
+            {brand.stored_draft ? (
+              <div className="draft">
+                <h4>{brand.stored_draft.retired_white_paper ? 'Stored draft · retired white paper' : 'Stored draft'}</h4>
+                {brand.stored_draft.retired_white_paper ? <p className="retired">This draft is the retired white-paper sequence. It is not what the active sequence sends.</p> : null}
+                {brand.stored_draft.steps.map((step, index) => (
+                  <article key={index}>
+                    <strong>{step.subject || `Email ${index + 1}`}</strong>
+                    <pre>{step.body}</pre>
+                  </article>
+                ))}
+              </div>
+            ) : <p className="quiet">No outbound draft is stored on this row.</p>}
+            <h4>Replies</h4>
+            {brand.replies?.length ? brand.replies.map(reply => (
+              <article key={reply.id} className="replyQuote">
+                <div className="replyMeta">
+                  <Pill tone={reply.classification}>{CLASS_LABEL[reply.classification] || titleCase(reply.classification)}</Pill>
+                  {reply.auto ? <Pill tone="muted">Auto / test</Pill> : null}
+                  <time>{formatWhen(reply.replied_at)}</time>
+                </div>
+                <p>{reply.email}</p>
+                <blockquote>{reply.text || '—'}</blockquote>
+              </article>
+            )) : <p className="quiet">No reply is stored for this brand.</p>}
+            <h4>Active sequence</h4>
+            <SequencePreview lead={brand} compact />
+          </section>
         </div>
       </aside>
-
-      <main style={{flex:1,overflow:"auto",display:"flex",flexDirection:"column",minWidth:0}}>
-
-        <div style={{padding:"18px 24px 0",display:"flex",alignItems:"flex-start",justifyContent:"space-between",flexShrink:0}}>
-          <div>
-            <div style={{display:"flex",alignItems:"center",gap:10}}>
-              <h1 style={{margin:0,fontSize:22,fontWeight:800,color:T.gray900}}>Genesis Agent</h1>
-              {state==="idle"&&<span style={{fontSize:11,fontWeight:700,color:T.gray400,background:T.gray100,border:"1px solid "+T.gray200,padding:"2px 10px",borderRadius:20}}>READY</span>}
-              {state==="running"&&<span style={{fontSize:11,fontWeight:700,color:T.blue,background:"rgba(0,87,255,0.1)",border:"1px solid rgba(0,87,255,0.25)",padding:"2px 10px",borderRadius:20}}>{"SCANNING - "+fmt(elapsed)}</span>}
-              {state==="complete"&&<span style={{fontSize:11,fontWeight:700,color:T.green,background:T.greenLight,border:"1px solid rgba(16,185,129,0.3)",padding:"2px 10px",borderRadius:20}}>Scan complete</span>}
-            </div>
-            <p style={{margin:"3px 0 0",fontSize:13,color:T.gray400}}>{state==="complete"?"AI-powered prospect discovery for franchise growth":"Find franchise-ready businesses in any market."}</p>
-          </div>
-          <span style={{fontSize:11,color:T.gray400,background:T.gray100,border:"1px solid "+T.gray200,padding:"2px 10px",borderRadius:20,flexShrink:0}}>v4.5</span>
-        </div>
-
-        <div style={{padding:"12px 24px",borderBottom:"1px solid "+T.gray200,display:"flex",gap:10,alignItems:"center",flexShrink:0}}>
-          <input value={city} onChange={e=>setCity(e.target.value)} placeholder="City or Metro Area" disabled={state==="running"} style={{flex:1,padding:"9px 12px",border:"1.5px solid "+T.gray200,borderRadius:10,fontSize:14,color:T.gray700,outline:"none",background:T.white,fontFamily:"inherit"}}/>
-          <select value={industry} onChange={e=>setIndustry(e.target.value)} disabled={state==="running"} style={{flex:1,padding:"9px 12px",border:"1.5px solid "+T.gray200,borderRadius:10,fontSize:14,color:industry?T.gray700:T.gray400,outline:"none",background:T.white,fontFamily:"inherit",cursor:"pointer"}}>
-            <option value="">Select industry</option>
-            {industries.map(ind=><option key={ind} value={ind}>{ind}</option>)}
-          </select>
-          <select disabled={state==="running"} style={{width:175,padding:"9px 12px",border:"1.5px solid "+T.gray200,borderRadius:10,fontSize:14,color:T.gray700,outline:"none",background:T.white,fontFamily:"inherit",cursor:"pointer"}}>
-            <option>Deep Scan</option><option>Quick Scan</option><option>Aggressive Scan</option>
-          </select>
-          {state==="complete"?(
-            <div style={{display:"flex",gap:8}}>
-              <button onClick={()=>{setState("idle");setCity("");setIndustry("");}} style={{padding:"9px 16px",background:T.white,color:T.gray700,border:"1.5px solid "+T.gray200,borderRadius:10,fontSize:14,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Rerun Scan</button>
-              <button style={{padding:"9px 18px",background:T.blue,color:T.white,border:"none",borderRadius:10,fontSize:14,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Launch Outreach</button>
-            </div>
-          ):(
-            <button onClick={runScan} disabled={!city||!industry||state==="running"} style={{padding:"9px 20px",borderRadius:10,fontSize:14,fontWeight:600,cursor:(!city||!industry||state==="running")?"default":"pointer",background:(!city||!industry)?T.gray200:state==="running"?T.navyMid:T.blue,color:(!city||!industry)?T.gray400:T.white,border:"none",whiteSpace:"nowrap",fontFamily:"inherit"}}>
-              {state==="running"?"Scanning...":"Run Genesis Scan"}
-            </button>
-          )}
-        </div>
-
-        <Stepper state={state} step={step}/>
-
-        <div style={{flex:1,padding:"18px 24px 24px",overflow:"auto"}}>
-
-          {state==="idle"&&(
-            <>
-              <div style={{display:"flex",gap:18,marginBottom:18}}>
-                <div style={{flex:"0 0 64%",height:330,borderRadius:16,overflow:"hidden"}}>
-                  <MapViz state="idle" city=""/>
-                </div>
-                <div style={{flex:1,background:T.white,border:"1px solid "+T.gray200,borderRadius:14,padding:"18px 20px",overflow:"auto"}}>
-                  <h3 style={{margin:"0 0 4px",fontSize:14,fontWeight:700,color:T.gray900}}>What Genesis will do</h3>
-                  <p style={{margin:"0 0 14px",fontSize:12,color:T.gray400}}>A five-step AI workflow that finds your best opportunities.</p>
-                  {[{l:"Scout",d:"Map the market and identify businesses to evaluate."},{l:"Filter",d:"Apply AI quality scoring to surface best-fit prospects."},{l:"Discover",d:"Find high-potential businesses and decision-makers."},{l:"Enrich",d:"Gather contact info, digital signals, and business intel."},{l:"Outreach",d:"Prepare personalized outreach and export your list."}].map(({l,d})=>(
-                    <div key={l} style={{display:"flex",gap:10,marginBottom:10,paddingBottom:10,borderBottom:"1px solid "+T.gray100}}>
-                      <div style={{width:28,height:28,borderRadius:7,background:T.gray50,border:"1px solid "+T.gray200,display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:700,color:T.blue,flexShrink:0}}>{l[0]}</div>
-                      <div>
-                        <div style={{fontSize:12,fontWeight:600,color:T.gray700,marginBottom:2}}>{l}</div>
-                        <div style={{fontSize:11,color:T.gray400,lineHeight:1.4}}>{d}</div>
-                      </div>
-                    </div>
-                  ))}
-                  <div style={{padding:"7px 10px",background:T.gray50,borderRadius:8,fontSize:11,color:T.gray400}}>Each scan is unique to your market and criteria.</div>
-                </div>
-              </div>
-              <div style={{display:"flex",gap:14,marginBottom:14}}>
-                <div style={{width:190,flexShrink:0,background:T.white,border:"1px solid "+T.gray200,borderRadius:14,padding:"14px 16px"}}>
-                  <h4 style={{margin:"0 0 6px",fontSize:13,fontWeight:700,color:T.gray700}}>What you will uncover</h4>
-                  <p style={{margin:0,fontSize:11,color:T.gray400,lineHeight:1.4}}>Illustrative sample based on similar markets and criteria.</p>
-                </div>
-                {[{l:"Businesses Scouted",v:"120 - 250",s:"Total businesses analyzed",a:"rgba(0,87,255,0.08)"},{l:"Owners Identified",v:"40 - 90",s:"Decision-makers found",a:"rgba(139,92,246,0.08)"},{l:"Verified Emails",v:"15 - 45",s:"Contactable emails",a:"rgba(0,194,168,0.08)"},{l:"High-Fit Prospects",v:"10 - 30",s:"Likely franchise-ready",a:"rgba(245,158,11,0.08)"}].map(({l,v,s,a})=>(
-                  <div key={l} style={{flex:1,background:T.white,border:"1px solid "+T.gray200,borderRadius:14,padding:"14px 16px"}}>
-                    <div style={{width:32,height:32,borderRadius:8,background:a,marginBottom:8}}/>
-                    <div style={{fontSize:20,fontWeight:700,color:T.gray900,marginBottom:2}}>{v}</div>
-                    <div style={{fontSize:11,fontWeight:600,color:T.gray500,marginBottom:3}}>{l}</div>
-                    <div style={{fontSize:11,color:T.gray400,marginBottom:7}}>{s}</div>
-                    <span style={{fontSize:10,fontWeight:600,color:T.blue,background:"rgba(0,87,255,0.08)",border:"1px solid rgba(0,87,255,0.15)",padding:"2px 8px",borderRadius:20}}>Sample range</span>
-                  </div>
-                ))}
-              </div>
-              <div style={{background:T.white,border:"1px solid "+T.gray200,borderRadius:14,padding:"14px 18px",display:"flex",alignItems:"center",gap:18}}>
-                <div>
-                  <div style={{fontSize:13,fontWeight:700,color:T.gray700,marginBottom:3}}>Sample prospect preview</div>
-                  <div style={{fontSize:11,color:T.gray400}}>Here is the kind of franchise-ready business you will discover.</div>
-                </div>
-                <div style={{flex:1,display:"flex",alignItems:"center",gap:12,padding:"9px 14px",background:T.gray50,borderRadius:10}}>
-                  <div style={{width:32,height:32,borderRadius:"50%",background:"linear-gradient(135deg,"+T.blue+","+T.navy+")",display:"flex",alignItems:"center",justifyContent:"center",color:T.white,fontSize:11,fontWeight:700,flexShrink:0}}>TF</div>
-                  <div>
-                    <div style={{fontSize:13,fontWeight:700,color:T.gray900}}>The Twisted Fork</div>
-                    <div style={{fontSize:10,color:T.gray400,marginTop:2}}>Restaurant - Reno, NV - 18 employees - $2.1M revenue - Independent</div>
-                  </div>
-                  <div style={{marginLeft:"auto",display:"flex",gap:6}}>
-                    <span style={{fontSize:11,fontWeight:600,color:T.green,background:T.greenLight,padding:"3px 9px",borderRadius:20}}>High Franchise Fit</span>
-                    <span style={{fontSize:11,fontWeight:600,color:T.purple,background:T.purpleLight,padding:"3px 9px",borderRadius:20}}>Verified Contact</span>
-                  </div>
-                </div>
-                <div style={{fontSize:10,color:T.gray300,flexShrink:0,maxWidth:110,textAlign:"right"}}>Real results will appear after your scan.</div>
-              </div>
-            </>
-          )}
-
-          {state==="running"&&(
-            <>
-              <div style={{display:"flex",gap:18,marginBottom:18}}>
-                <div style={{flex:"0 0 64%",height:340,borderRadius:16,overflow:"hidden"}}>
-                  <MapViz state="running" city={city}/>
-                </div>
-                <div style={{flex:1,background:T.white,border:"1px solid "+T.gray200,borderRadius:14,padding:"14px",display:"flex",flexDirection:"column"}}>
-                  <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
-                    <h3 style={{margin:0,fontSize:13,fontWeight:700,color:T.gray900}}>Live Activity</h3>
-                    <span style={{fontSize:11,color:T.teal,background:"rgba(0,194,168,0.1)",border:"1px solid rgba(0,194,168,0.25)",padding:"2px 8px",borderRadius:20}}>Streaming</span>
-                  </div>
-                  <div style={{flex:1,display:"flex",flexDirection:"column",gap:3,overflow:"auto"}}>
-                    {feed.map((item,i)=>(
-                      <div key={i} style={{display:"flex",gap:10,padding:"7px 9px",background:i===0?"rgba(0,87,255,0.04)":"transparent",borderRadius:8,alignItems:"flex-start"}}>
-                        <div style={{width:7,height:7,borderRadius:"50%",background:item.color,flexShrink:0,marginTop:4}}/>
-                        <div style={{flex:1,minWidth:0}}>
-                          <div style={{fontSize:12,fontWeight:600,color:T.gray700,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{item.title}</div>
-                          <div style={{fontSize:11,color:T.gray400}}>{item.desc}</div>
-                        </div>
-                        <div style={{fontSize:10,color:T.gray300,flexShrink:0}}>{item.time}</div>
-                      </div>
-                    ))}
-                  </div>
-                  <div style={{marginTop:10,padding:"7px 9px",background:T.gray50,borderRadius:8,fontSize:11,color:T.gray400}}>Analyzing hundreds of businesses in real time...</div>
-                </div>
-              </div>
-              <div style={{display:"flex",gap:12}}>
-                {[{n:kpis.s,l:"Businesses Scouted",s:"64% of estimated market",c:T.blue,a:"rgba(0,87,255,0.06)"},{n:kpis.q,l:"Qualified Operators",s:"Filtering in progress",c:T.teal,a:"rgba(0,194,168,0.06)"},{n:kpis.o,l:"Owners Identified",s:"Building decision-maker list",c:T.purple,a:"rgba(139,92,246,0.06)"},{n:kpis.e,l:"Emails Verified",s:"Verifying deliverability",c:T.green,a:"rgba(16,185,129,0.06)"},{n:kpis.p,l:"High-Fit Prospects",s:"Scoring and ranking...",c:T.orange,a:"rgba(245,158,11,0.06)"}].map(({n,l,s,c,a})=>(
-                  <div key={l} style={{flex:1,background:T.white,border:"1px solid "+T.gray200,borderRadius:12,padding:"14px"}}>
-                    <div style={{width:28,height:28,borderRadius:7,background:a,marginBottom:7}}/>
-                    <div style={{fontSize:24,fontWeight:700,color:c,lineHeight:1}}>{n}</div>
-                    <div style={{fontSize:11,fontWeight:600,color:T.gray500,marginTop:2}}>{l}</div>
-                    <div style={{fontSize:10,color:T.gray400,marginTop:2}}>{s}</div>
-                    <div style={{marginTop:7,height:3,background:T.gray100,borderRadius:2}}>
-                      <div style={{width:Math.min(100,(n/128)*100)+"%",height:"100%",background:c,borderRadius:2,transition:"width 0.5s ease"}}/>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-
-          {state==="complete"&&(
-            <>
-              <div style={{display:"flex",gap:10,marginBottom:18}}>
-                <KpiCard number="30" label="Scouted" sub="Businesses scanned" color={T.blue} accent="rgba(0,87,255,0.08)"/>
-                <KpiCard number="29" label="Independent" sub="97% of scouted" color={T.teal} accent="rgba(0,194,168,0.08)"/>
-                <KpiCard number="28" label="Names Found" sub="96% of independent" color={T.orange} accent="rgba(245,158,11,0.08)"/>
-                <KpiCard number="25" label="Emails Found" sub="89% of names found" color={T.purple} accent="rgba(139,92,246,0.08)"/>
-                <KpiCard number="21" label="Deliverable" sub="72% of emails" color={T.blue} accent="rgba(0,87,255,0.08)"/>
-                <KpiCard number="21" label="Loaded" sub="100% ready" color={T.green} accent={T.greenLight}/>
-              </div>
-              <div style={{background:T.white,border:"1px solid "+T.gray200,borderRadius:14,padding:"18px 22px",marginBottom:18,display:"flex",gap:22,flexWrap:"wrap"}}>
-                <div style={{flex:"0 0 auto"}}>
-                  <div style={{fontSize:10,fontWeight:700,color:T.gray400,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:5}}>Top Result</div>
-                  <div style={{display:"flex",alignItems:"center",gap:10}}>
-                    <div style={{width:36,height:36,borderRadius:8,background:"rgba(245,158,11,0.1)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:16,flexShrink:0}}>T</div>
-                    <div>
-                      <div style={{fontSize:17,fontWeight:800,color:T.gray900}}><span style={{color:T.blue}}>21</span> high-fit franchise prospects identified</div>
-                      <div style={{fontSize:12,color:T.gray400,marginTop:2}}>Independent, owner-operated businesses in {city||"your market"}.</div>
-                    </div>
-                  </div>
-                </div>
-                <div style={{flex:"0 0 auto",borderLeft:"1px solid "+T.gray100,paddingLeft:22}}>
-                  <div style={{fontSize:10,fontWeight:700,color:T.gray400,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:5}}>Average Rating</div>
-                  <div style={{display:"flex",alignItems:"center",gap:7}}>
-                    <span style={{fontSize:26,fontWeight:800,color:T.gray900}}>4.5</span>
-                    <div><div style={{color:T.orange,fontSize:13}}>* * * * *</div><div style={{fontSize:11,color:T.gray400}}>Across 205 reviews</div></div>
-                  </div>
-                </div>
-                <div style={{flex:1,borderLeft:"1px solid "+T.gray100,paddingLeft:22}}>
-                  <div style={{fontSize:10,fontWeight:700,color:T.gray400,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:7}}>Top Opportunity Clusters</div>
-                  {[["Casual Dining",7],["Fast Casual",6],["Beverage / Bar",4],["Coffee / Cafe",4]].map(([l,v])=>(
-                    <div key={l} style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
-                      <span style={{fontSize:11,color:T.gray500,width:115}}>{l}</span>
-                      <div style={{flex:1,height:4,background:T.gray100,borderRadius:2}}><div style={{width:((v/7)*100)+"%",height:"100%",background:T.blue,borderRadius:2}}/></div>
-                      <span style={{fontSize:11,fontWeight:600,color:T.gray700,width:14,textAlign:"right"}}>{v}</span>
-                    </div>
-                  ))}
-                </div>
-                <div style={{flex:1,borderLeft:"1px solid "+T.gray100,paddingLeft:22}}>
-                  <div style={{fontSize:10,fontWeight:700,color:T.gray400,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:7}}>Most Common Expansion Signals</div>
-                  {[["Multiple locations nearby",11],["High customer demand",9],["Strong online presence",8],["Franchise competitors present",7]].map(([l,v])=>(
-                    <div key={l} style={{display:"flex",alignItems:"center",gap:7,marginBottom:4}}>
-                      <span style={{color:T.green,fontSize:11,fontWeight:700}}>V</span>
-                      <span style={{fontSize:11,color:T.gray500,flex:1}}>{l}</span>
-                      <span style={{fontSize:11,fontWeight:600,color:T.gray700}}>{v}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div style={{fontSize:12,color:T.gray400,marginBottom:12}}>21 prospects - Sorted by franchise-fit score</div>
-              {prospects.map(p=><ProspectCard key={p.name} biz={p}/>)}
-            </>
-          )}
-
-        </div>
-      </main>
     </div>
   );
+}
+
+export default function GenesisDataRoom({ perms, platformLogo, navOrder, room, loadError = '' }) {
+  const [data, setData] = useState(room || FALLBACK);
+  const [error, setError] = useState(loadError);
+  const [refreshing, setRefreshing] = useState(false);
+  const [tab, setTab] = useState('brands');
+  const [query, setQuery] = useState('');
+  const [source, setSource] = useState('All');
+  const [stage, setStage] = useState('All');
+  const [email, setEmail] = useState('All');
+  const [pageSize, setPageSize] = useState(25);
+  const [page, setPage] = useState(0);
+  const [sort, setSort] = useState({ key: 'updated_at', dir: 'desc' });
+  const [openId, setOpenId] = useState(null);
+  const [hideAuto, setHideAuto] = useState(true);
+  const [leadQuery, setLeadQuery] = useState('');
+  const [leadId, setLeadId] = useState('');
+  const [excludedQuery, setExcludedQuery] = useState('');
+  const [excludedSort, setExcludedSort] = useState({ key: 'brand', dir: 'asc' });
+  const [excludedPage, setExcludedPage] = useState(0);
+
+  const brands = data.brands || [];
+  const replies = data.replies || [];
+  const excluded = data.excluded || [];
+  const agents = data.source_agents || [];
+
+  useEffect(() => { setPage(0); }, [query, source, stage, email, pageSize, sort.key, sort.dir]);
+  useEffect(() => { setExcludedPage(0); }, [excludedQuery, excludedSort.key, excludedSort.dir]);
+  useEffect(() => {
+    if (leadId && brands.some(brand => brand.id === leadId)) return;
+    const next = brands.find(brand => brand.owner_first) || brands[0];
+    setLeadId(next?.id || '');
+  }, [brands, leadId]);
+
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return brands.filter(brand => {
+      if (needle && !brand.search?.includes(needle)) return false;
+      return matchesSource(brand, source) && matchesStage(brand, stage) && matchesEmail(brand, email);
+    });
+  }, [brands, query, source, stage, email]);
+
+  const sorted = useMemo(() => [...filtered].sort((a, b) => compareValues(brandValue(a, sort.key), brandValue(b, sort.key), sort.dir) || a.brand.localeCompare(b.brand)), [filtered, sort]);
+  const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const safePage = Math.min(page, pageCount - 1);
+  const visible = sorted.slice(safePage * pageSize, safePage * pageSize + pageSize);
+  const open = brands.find(brand => brand.id === openId) || null;
+
+  const stageCounts = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    const base = brands.filter(brand => (!needle || brand.search?.includes(needle)) && matchesSource(brand, source) && matchesEmail(brand, email));
+    return Object.fromEntries(STAGES.map(name => [name, base.filter(brand => matchesStage(brand, name)).length]));
+  }, [brands, query, source, email]);
+
+  const visibleReplies = replies.filter(reply => !hideAuto || !reply.auto);
+  const excludedFiltered = useMemo(() => {
+    const needle = excludedQuery.trim().toLowerCase();
+    const rows = excluded.filter(row => !needle || row.search?.includes(needle));
+    return [...rows].sort((a, b) => compareValues(a[excludedSort.key] || '', b[excludedSort.key] || '', excludedSort.dir));
+  }, [excluded, excludedQuery, excludedSort]);
+  const excludedPages = Math.max(1, Math.ceil(excludedFiltered.length / 25));
+  const excludedSafe = Math.min(excludedPage, excludedPages - 1);
+  const excludedVisible = excludedFiltered.slice(excludedSafe * 25, excludedSafe * 25 + 25);
+  const previewLead = brands.find(brand => brand.id === leadId) || null;
+  const leadChoices = useMemo(() => {
+    const needle = leadQuery.trim().toLowerCase();
+    const rows = brands.filter(brand => !needle || brand.search?.includes(needle)).slice(0, 80);
+    if (previewLead && !rows.some(brand => brand.id === previewLead.id)) rows.unshift(previewLead);
+    return rows;
+  }, [brands, leadQuery, previewLead]);
+
+  function toggleSort(key) {
+    setSort(current => current.key === key
+      ? { key, dir: current.dir === 'asc' ? 'desc' : 'asc' }
+      : { key, dir: key === 'updated_at' || key === 'fit_score' ? 'desc' : 'asc' });
+  }
+  function toggleExcluded(key) {
+    setExcludedSort(current => current.key === key ? { key, dir: current.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' });
+  }
+
+  async function refresh() {
+    setRefreshing(true);
+    try {
+      const response = await fetch('/api/dashboard/genesis-room');
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Could not refresh');
+      setData(payload);
+      setError('');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  function openKpi(name) {
+    if (name === 'warm') { setTab('replies'); return; }
+    if (name === 'excluded') { setTab('excluded'); return; }
+    setTab('brands');
+    setStage(name === 'ready' ? 'Ready / Enriched' : name === 'sent' ? 'Sent / Loaded' : 'All');
+  }
+
+  const kpis = data.kpis || FALLBACK.kpis;
+
+  return (
+    <>
+      <Head><title>Franchise Genesis — KANSO</title></Head>
+      <div className="genesis-room">
+        <div className="shell">
+          <aside className="sidebar">
+            <div className="logo"><BrandLogo logo={platformLogo} /></div>
+            <div className="section">AI Workflows</div>
+            <nav>
+              {visibleNav(perms, navOrder).map(item => (
+                <Link key={item.href} href={item.href} className={item.href === '/dashboard/genesis' ? 'active' : ''}>
+                  <span className="navDot">{item.href === '/dashboard/genesis' ? '◎' : '○'}</span>{item.label}
+                </Link>
+              ))}
+            </nav>
+            <div className="user"><SidebarUser /></div>
+          </aside>
+          <main>
+            <header className="top">
+              <div>
+                <h1>Franchise Genesis</h1>
+                <p>Live data room. Read only — nothing here sends email or spends enrichment credits.</p>
+              </div>
+              <div className="topActions">
+                <time>{data.generated_at ? `Updated ${formatWhen(data.generated_at)} CT` : 'Not loaded yet'}</time>
+                <button type="button" className="refresh" onClick={refresh} disabled={refreshing}>{refreshing ? 'Refreshing…' : 'Refresh'}</button>
+              </div>
+            </header>
+            <div className="content">
+              {error ? <div className="banner bad">{error}</div> : null}
+              {data.warnings?.length > 0 ? <div className="banner wait">{data.warnings.join(' · ')}</div> : null}
+              <section className="kpis" aria-label="Live counts">
+                <button type="button" onClick={() => openKpi('all')}><strong>{kpis.total_brands.toLocaleString('en-US')}</strong><span>Total brands tracked</span><em>Genesis, intake, and history</em></button>
+                <button type="button" onClick={() => openKpi('ready')}><strong>{kpis.ready.toLocaleString('en-US')}</strong><span>Qualified / ready to send</span><em>Enriched contacts not loaded</em></button>
+                <button type="button" onClick={() => openKpi('sent')}><strong>{kpis.sent.toLocaleString('en-US')}</strong><span>Sent / loaded to Smartlead</span><em>Includes leads that later replied</em></button>
+                <button type="button" onClick={() => openKpi('warm')}><strong>{kpis.warm_replies.toLocaleString('en-US')}</strong><span>Warm and interested replies</span><em>Interested, not-now, and real questions</em></button>
+                <button type="button" onClick={() => openKpi('excluded')}><strong>{kpis.excluded.toLocaleString('en-US')}</strong><span>Excluded franchises</span><em>Pipeline list and catalog, deduped</em></button>
+              </section>
+
+              <div className="tabs" role="tablist">
+                <button type="button" role="tab" aria-selected={tab === 'brands'} className={tab === 'brands' ? 'on' : ''} onClick={() => setTab('brands')}>All brands</button>
+                <button type="button" role="tab" aria-selected={tab === 'replies'} className={tab === 'replies' ? 'on' : ''} onClick={() => setTab('replies')}>Warm replies <em>{kpis.warm_replies}</em></button>
+                <button type="button" role="tab" aria-selected={tab === 'outbound'} className={tab === 'outbound' ? 'on' : ''} onClick={() => setTab('outbound')}>Outbound messages</button>
+                <button type="button" role="tab" aria-selected={tab === 'excluded'} className={tab === 'excluded' ? 'on' : ''} onClick={() => setTab('excluded')}>Excluded franchises <em>{kpis.excluded}</em></button>
+              </div>
+
+              {tab === 'brands' && (
+                <section className="panel">
+                  <div className="filters">
+                    <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search brand, owner, city, email, notes, signal" aria-label="Search brands" />
+                    <label>Source
+                      <select value={source} onChange={event => setSource(event.target.value)} aria-label="Filter by source">
+                        {['All', 'Genesis', 'Intake Queue', 'Historical', ...agents].map(option => <option key={option} value={option}>{option === 'All' ? 'All sources' : titleCase(option)}</option>)}
+                      </select>
+                    </label>
+                    <label>Email
+                      <select value={email} onChange={event => setEmail(event.target.value)} aria-label="Filter by email status">
+                        {EMAILS.map(option => <option key={option} value={option}>{option}</option>)}
+                      </select>
+                    </label>
+                    <label>Rows
+                      <select value={pageSize} onChange={event => setPageSize(Number(event.target.value))} aria-label="Rows per page">
+                        {PAGE_SIZES.map(size => <option key={size} value={size}>{size}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <div className="pills" role="toolbar" aria-label="Filter by stage">
+                    {STAGES.map(name => (
+                      <button key={name} type="button" className={stage === name ? 'on' : ''} onClick={() => setStage(name)}>
+                        {name}<em>{stageCounts[name] || 0}</em>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="tableWrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <Sortable label="Brand" sortKey="brand" sort={sort} onSort={toggleSort} />
+                          <Sortable label="City / state" sortKey="place" sort={sort} onSort={toggleSort} />
+                          <Sortable label="Source" sortKey="source" sort={sort} onSort={toggleSort} />
+                          <Sortable label="Stage / status" sortKey="stage" sort={sort} onSort={toggleSort} />
+                          <Sortable label="Score / fit" sortKey="fit_score" sort={sort} onSort={toggleSort} />
+                          <Sortable label="Email status" sortKey="email_status" sort={sort} onSort={toggleSort} />
+                          <Sortable label="Updated" sortKey="updated_at" sort={sort} onSort={toggleSort} />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {visible.map(brand => (
+                          <tr key={brand.id} className={openId === brand.id ? 'open' : ''} tabIndex={0} onClick={() => setOpenId(brand.id)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setOpenId(brand.id); } }}>
+                            <td><strong>{brand.brand}</strong><div className="sub">{brand.owner || 'Owner not stored'}</div></td>
+                            <td>{brand.place || '—'}</td>
+                            <td>{brand.source_group}{brand.source_agent ? <div className="sub">{titleCase(brand.source_agent)}</div> : null}</td>
+                            <td><Pill tone={brand.stage}>{brand.stage}</Pill><div className="sub">{brand.status_detail || ''}</div></td>
+                            <td className="num">{formatScore(brand.fit_score)}</td>
+                            <td><Pill tone={brand.email_status}>{brand.email_status}</Pill>{brand.email ? <div className="sub">{brand.email}</div> : null}</td>
+                            <td>{formatWhen(brand.updated_at)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {!visible.length && <div className="empty">No brands match these filters.</div>}
+                  <footer className="pager">
+                    <span>Showing {sorted.length ? safePage * pageSize + 1 : 0}–{Math.min(sorted.length, safePage * pageSize + pageSize)} of {sorted.length.toLocaleString('en-US')}</span>
+                    <div>
+                      <button type="button" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>Previous</button>
+                      <span>Page {safePage + 1} of {pageCount}</span>
+                      <button type="button" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)}>Next</button>
+                    </div>
+                  </footer>
+                </section>
+              )}
+
+              {tab === 'replies' && (
+                <section className="panel inbox">
+                  <div className="filters">
+                    <label className="check"><input type="checkbox" checked={hideAuto} onChange={event => setHideAuto(event.target.checked)} /> Hide auto-replies and test rows</label>
+                    <span className="countLabel">{visibleReplies.length} shown</span>
+                  </div>
+                  {visibleReplies.map(reply => (
+                    <article key={reply.id} className={reply.classification === 'INTERESTED' ? 'reply interested' : 'reply'}>
+                      <div className="replyMeta">
+                        <Pill tone={reply.classification}>{CLASS_LABEL[reply.classification] || titleCase(reply.classification)}</Pill>
+                        {reply.warm ? <Pill tone="warm">Warm</Pill> : null}
+                        {reply.auto ? <Pill tone="muted">Auto / test</Pill> : null}
+                        <time>{formatWhen(reply.replied_at)} CT</time>
+                      </div>
+                      <h3>{reply.brand || 'Unknown brand'}</h3>
+                      <p className="who">{[reply.owner, reply.email, reply.city].filter(Boolean).join(' · ') || 'Sender not stored'}</p>
+                      <blockquote>{reply.text || '—'}</blockquote>
+                      {reply.drafted_response ? <details><summary>Drafted follow-up</summary><pre>{reply.drafted_response}</pre></details> : null}
+                    </article>
+                  ))}
+                  {!visibleReplies.length && <div className="empty">{hideAuto ? 'No warm replies yet. Auto-replies are hidden.' : 'No replies stored yet.'}</div>}
+                </section>
+              )}
+
+              {tab === 'outbound' && (
+                <section className="panel outbound">
+                  <div className="retiredBanner">
+                    <strong>The white-paper sequence is retired.</strong>
+                    <p>These three emails are the active send. They point at the 5-minute video on halloway.co/franchiseyourbusiness. Day 0 has two subjects. Day 3 and Day 8 leave the subject blank so they stay in the same thread. Older icebreaker drafts stored on a lead are the previous white-paper copy.</p>
+                  </div>
+                  <div className="previewLayout">
+                    <div className="leadPick">
+                      <h3>Preview as a live lead</h3>
+                      <input value={leadQuery} onChange={event => setLeadQuery(event.target.value)} placeholder="Find a brand" aria-label="Find a lead to preview" />
+                      <div className="leadList">
+                        {leadChoices.map(brand => (
+                          <button key={brand.id} type="button" className={brand.id === leadId ? 'on' : ''} onClick={() => setLeadId(brand.id)}>
+                            <strong>{brand.brand}</strong>
+                            <span>{[brand.owner_first || 'No first name', brand.city || 'No city'].join(' · ')}</span>
+                          </button>
+                        ))}
+                        {!leadChoices.length && <p className="quiet">No leads match.</p>}
+                      </div>
+                    </div>
+                    <SequencePreview lead={previewLead} />
+                  </div>
+                </section>
+              )}
+
+              {tab === 'excluded' && (
+                <section className="panel">
+                  <div className="filters">
+                    <input value={excludedQuery} onChange={event => setExcludedQuery(event.target.value)} placeholder="Search franchise, domain, or city" aria-label="Search excluded franchises" />
+                    <span className="countLabel">{excludedFiltered.length} blocked</span>
+                  </div>
+                  <div className="tableWrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <Sortable label="Brand" sortKey="brand" sort={excludedSort} onSort={toggleExcluded} />
+                          <Sortable label="Domain" sortKey="domain" sort={excludedSort} onSort={toggleExcluded} />
+                          <Sortable label="City" sortKey="city" sort={excludedSort} onSort={toggleExcluded} />
+                          <Sortable label="Why excluded" sortKey="why" sort={excludedSort} onSort={toggleExcluded} />
+                          <Sortable label="Updated" sortKey="updated_at" sort={excludedSort} onSort={toggleExcluded} />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {excludedVisible.map(row => (
+                          <tr key={row.id}>
+                            <td><strong>{row.brand}</strong></td>
+                            <td>{row.domain || '—'}</td>
+                            <td>{row.city || '—'}</td>
+                            <td>{row.why}</td>
+                            <td>{formatWhen(row.updated_at)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {!excludedVisible.length && <div className="empty">No excluded franchises match.</div>}
+                  <footer className="pager">
+                    <span>Showing {excludedFiltered.length ? excludedSafe * 25 + 1 : 0}–{Math.min(excludedFiltered.length, excludedSafe * 25 + 25)} of {excludedFiltered.length}</span>
+                    <div>
+                      <button type="button" disabled={excludedSafe === 0} onClick={() => setExcludedPage(excludedSafe - 1)}>Previous</button>
+                      <span>Page {excludedSafe + 1} of {excludedPages}</span>
+                      <button type="button" disabled={excludedSafe >= excludedPages - 1} onClick={() => setExcludedPage(excludedSafe + 1)}>Next</button>
+                    </div>
+                  </footer>
+                </section>
+              )}
+            </div>
+          </main>
+        </div>
+        {open ? <Drawer brand={open} onClose={() => setOpenId(null)} /> : null}
+      </div>
+      <style jsx global>{`
+        .genesis-room{min-height:100vh;background:#F8FAFC;color:#0F172A;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+        .genesis-room *{box-sizing:border-box}
+        .genesis-room .shell{display:flex;min-height:100vh}
+        .genesis-room .sidebar{width:220px;background:#fff;border-right:1px solid #E2E8F0;display:flex;flex-direction:column;position:fixed;inset:0 auto 0 0;z-index:5}
+        .genesis-room .logo{height:72px;padding:20px;border-bottom:1px solid #E2E8F0}
+        .genesis-room .section{margin:20px 16px 7px;font-size:10px;font-weight:800;color:#94A3B8;letter-spacing:.12em;text-transform:uppercase}
+        .genesis-room nav{padding:0 10px;display:flex;flex-direction:column;gap:3px;overflow:auto}
+        .genesis-room nav a{padding:10px 12px;border-radius:8px;color:#64748B;font-size:13px;text-decoration:none;display:flex;gap:10px;align-items:center;font-weight:600}
+        .genesis-room nav a.active{background:#EEF4FF;color:#0057FF}
+        .genesis-room .navDot{font-size:17px}
+        .genesis-room .user{margin-top:auto;border-top:1px solid #E2E8F0;padding:12px}
+        .genesis-room main{margin-left:220px;min-width:0;flex:1}
+        .genesis-room .top{min-height:72px;background:#fff;border-bottom:1px solid #E2E8F0;padding:14px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;position:sticky;top:0;z-index:4}
+        .genesis-room h1{font-size:19px;margin:0;letter-spacing:-.02em}
+        .genesis-room .top p{font-size:12px;color:#64748B;margin:3px 0 0}
+        .genesis-room .topActions{display:flex;align-items:center;gap:12px}
+        .genesis-room .topActions time{font-size:12px;color:#64748B;font-variant-numeric:tabular-nums}
+        .genesis-room button,.genesis-room input,.genesis-room select{font:inherit;color:inherit}
+        .genesis-room .refresh{border:0;border-radius:8px;background:#0D1B2E;color:#fff;padding:10px 14px;font-size:12px;font-weight:700;cursor:pointer}
+        .genesis-room .refresh:disabled{opacity:.55;cursor:wait}
+        .genesis-room .content{padding:22px 28px 48px;max-width:1440px}
+        .genesis-room .banner{border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:13px}
+        .genesis-room .banner.bad{background:#FEF2F2;color:#991B1B;border:1px solid #FECACA}
+        .genesis-room .banner.wait{background:#FFFBEB;color:#92400E;border:1px solid #FDE68A}
+        .genesis-room .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+        .genesis-room .kpis button{text-align:left;background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:14px 14px 12px;cursor:pointer}
+        .genesis-room .kpis button:hover{border-color:#BFDBFE}
+        .genesis-room .kpis strong{display:block;font-size:26px;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+        .genesis-room .kpis span{display:block;margin-top:4px;font-size:12px;font-weight:700;color:#0F172A}
+        .genesis-room .kpis em{display:block;margin-top:3px;font-style:normal;font-size:11px;color:#64748B}
+        .genesis-room .tabs{display:flex;gap:6px;margin:16px 0;border-bottom:1px solid #E2E8F0}
+        .genesis-room .tabs button{background:transparent;border:0;border-bottom:2px solid transparent;padding:10px 12px;margin-bottom:-1px;font-size:13px;font-weight:700;color:#64748B;cursor:pointer}
+        .genesis-room .tabs button.on{color:#0057FF;border-bottom-color:#0057FF}
+        .genesis-room .tabs em{font-style:normal;margin-left:6px;color:#94A3B8;font-variant-numeric:tabular-nums}
+        .genesis-room .panel{background:#fff;border:1px solid #E2E8F0;border-radius:14px;overflow:hidden}
+        .genesis-room .filters{display:flex;gap:10px;align-items:end;padding:14px;flex-wrap:wrap;border-bottom:1px solid #F1F5F9}
+        .genesis-room .filters input,.genesis-room .filters select{border:1px solid #E2E8F0;border-radius:8px;padding:9px 10px;background:#fff;min-width:0}
+        .genesis-room .filters input{flex:1;min-width:220px}
+        .genesis-room .filters label{display:flex;flex-direction:column;gap:4px;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#64748B}
+        .genesis-room .filters label.check{flex-direction:row;align-items:center;text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;gap:8px}
+        .genesis-room .countLabel{margin-left:auto;font-size:12px;color:#64748B}
+        .genesis-room .pills{display:flex;gap:6px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid #F1F5F9}
+        .genesis-room .pills button{border:1px solid #E2E8F0;background:#fff;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:700;color:#334155;cursor:pointer}
+        .genesis-room .pills button.on{background:#0D1B2E;color:#fff;border-color:#0D1B2E}
+        .genesis-room .pills em{font-style:normal;margin-left:6px;opacity:.7;font-variant-numeric:tabular-nums}
+        .genesis-room .tableWrap{overflow:auto}
+        .genesis-room table{width:100%;border-collapse:collapse;font-size:13px;min-width:860px}
+        .genesis-room th,.genesis-room td{text-align:left;padding:0;border-bottom:1px solid #F1F5F9;vertical-align:top}
+        .genesis-room td{padding:12px}
+        .genesis-room th{position:sticky;top:0;background:#F8FAFC;z-index:1}
+        .genesis-room .sort{width:100%;text-align:left;background:transparent;border:0;padding:12px;font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#64748B;cursor:pointer;display:flex;gap:6px;align-items:center}
+        .genesis-room .sort.on{color:#0F172A}
+        .genesis-room tbody tr{cursor:pointer}
+        .genesis-room tbody tr:hover,.genesis-room tbody tr.open{background:#F8FAFC}
+        .genesis-room .sub{color:#64748B;font-size:11px;margin-top:3px;word-break:break-all}
+        .genesis-room .num{font-variant-numeric:tabular-nums;font-weight:700}
+        .genesis-room .pill{display:inline-flex;border-radius:999px;padding:3px 8px;font-size:10px;font-weight:800;letter-spacing:.02em;border:1px solid #E2E8F0;color:#475569;background:#F8FAFC;white-space:nowrap}
+        .genesis-room .pill.good{color:#166534;background:#F0FDF4;border-color:#BBF7D0}
+        .genesis-room .pill.info{color:#1D4ED8;background:#EFF6FF;border-color:#BFDBFE}
+        .genesis-room .pill.warm{color:#6D28D9;background:#F5F3FF;border-color:#DDD6FE}
+        .genesis-room .pill.wait{color:#92400E;background:#FFFBEB;border-color:#FDE68A}
+        .genesis-room .pill.bad{color:#991B1B;background:#FEF2F2;border-color:#FECACA}
+        .genesis-room .pill.muted{color:#64748B;background:#F8FAFC;border-color:#E2E8F0}
+        .genesis-room .pager{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 14px;font-size:12px;color:#64748B}
+        .genesis-room .pager div{display:flex;gap:8px;align-items:center}
+        .genesis-room .pager button{border:1px solid #E2E8F0;background:#fff;border-radius:8px;padding:7px 10px;font-weight:700;cursor:pointer}
+        .genesis-room .pager button:disabled{opacity:.4;cursor:not-allowed}
+        .genesis-room .empty{padding:36px 16px;text-align:center;color:#94A3B8;font-size:13px}
+        .genesis-room .inbox{padding-bottom:8px}
+        .genesis-room .reply{padding:16px 18px;border-bottom:1px solid #F1F5F9}
+        .genesis-room .reply.interested{background:#F0FDF4}
+        .genesis-room .reply h3{margin:8px 0 2px;font-size:15px}
+        .genesis-room .who{margin:0 0 8px;color:#64748B;font-size:12px}
+        .genesis-room .replyMeta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+        .genesis-room .replyMeta time{margin-left:auto;color:#64748B;font-size:12px}
+        .genesis-room blockquote{margin:8px 0 0;padding:12px 14px;background:#F8FAFC;border-left:3px solid #CBD5E1;border-radius:0 8px 8px 0;white-space:pre-wrap;font-size:13px;line-height:1.5}
+        .genesis-room .reply.interested blockquote{border-left-color:#16A34A;background:#fff}
+        .genesis-room details{margin-top:8px}
+        .genesis-room details summary{cursor:pointer;font-size:12px;font-weight:700;color:#334155}
+        .genesis-room details pre,.genesis-room .draft pre{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.5;margin:8px 0 0}
+        .genesis-room .retiredBanner{margin:16px;padding:14px 16px;border-radius:12px;background:#0D1B2E;color:#fff}
+        .genesis-room .retiredBanner p{margin:6px 0 0;color:#CBD5E1;font-size:13px;line-height:1.5}
+        .genesis-room .previewLayout{display:grid;grid-template-columns:280px 1fr;gap:16px;padding:0 16px 16px}
+        .genesis-room .leadPick h3{margin:0 0 8px;font-size:13px}
+        .genesis-room .leadPick input{width:100%;border:1px solid #E2E8F0;border-radius:8px;padding:9px 10px;margin-bottom:8px}
+        .genesis-room .leadList{max-height:520px;overflow:auto;display:flex;flex-direction:column;gap:4px}
+        .genesis-room .leadList button{text-align:left;border:1px solid transparent;background:#F8FAFC;border-radius:8px;padding:8px 10px;cursor:pointer}
+        .genesis-room .leadList button.on{border-color:#BFDBFE;background:#EFF6FF}
+        .genesis-room .leadList strong{display:block;font-size:13px}
+        .genesis-room .leadList span{display:block;color:#64748B;font-size:11px;margin-top:2px}
+        .genesis-room .sequence{border:1px solid #E2E8F0;border-radius:12px;padding:14px}
+        .genesis-room .sequence.compact{margin-top:8px}
+        .genesis-room .dayTabs,.genesis-room .variantTabs{display:flex;gap:6px;flex-wrap:wrap}
+        .genesis-room .dayTabs button,.genesis-room .variantTabs button{border:1px solid #E2E8F0;background:#fff;border-radius:8px;padding:7px 10px;font-size:12px;font-weight:700;cursor:pointer}
+        .genesis-room .dayTabs button.on,.genesis-room .variantTabs button.on{background:#0057FF;color:#fff;border-color:#0057FF}
+        .genesis-room .delay,.genesis-room .threadNote,.genesis-room .gapNote,.genesis-room .quiet{font-size:12px;color:#64748B;margin:8px 0}
+        .genesis-room .subjectLine{display:flex;flex-direction:column;gap:2px;margin-top:8px}
+        .genesis-room .subjectLine span{font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#94A3B8}
+        .genesis-room .emailBody{white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.55;background:#F8FAFC;border-radius:10px;padding:14px;margin:8px 0 0}
+        .genesis-room .emailBody a{color:#0057FF}
+        .genesis-room .overlay{position:fixed;inset:0;background:rgba(15,23,42,.35);z-index:20;display:flex;justify-content:flex-end}
+        .genesis-room .drawer{width:min(520px,100%);height:100%;background:#fff;box-shadow:-12px 0 40px rgba(15,23,42,.12);display:flex;flex-direction:column}
+        .genesis-room .drawer header{display:flex;justify-content:space-between;gap:12px;padding:18px 18px 12px;border-bottom:1px solid #E2E8F0}
+        .genesis-room .drawer h2{margin:2px 0;font-size:20px;letter-spacing:-.02em}
+        .genesis-room .eyebrow{margin:0;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#0057FF}
+        .genesis-room .where{margin:0;color:#64748B;font-size:13px}
+        .genesis-room .close{border:1px solid #E2E8F0;background:#fff;border-radius:8px;padding:8px 10px;font-weight:700;cursor:pointer;height:fit-content}
+        .genesis-room .drawerBody{overflow:auto;padding:8px 18px 28px}
+        .genesis-room .drawerBody section{padding:14px 0;border-bottom:1px solid #F1F5F9}
+        .genesis-room .drawerBody h3{margin:0 0 10px;font-size:13px}
+        .genesis-room .drawerBody h4{margin:12px 0 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#64748B}
+        .genesis-room .badgeRow{display:flex;gap:6px;flex-wrap:wrap;padding-top:12px}
+        .genesis-room dl{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin:0}
+        .genesis-room dt{font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#94A3B8}
+        .genesis-room dd{margin:2px 0 0;font-size:13px;word-break:break-word}
+        .genesis-room .links{margin:0;padding-left:16px;font-size:12px}
+        .genesis-room .links a,.genesis-room dd a{color:#0057FF}
+        .genesis-room .draft{background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:10px 12px}
+        .genesis-room .retired{color:#92400E;font-size:12px}
+        .genesis-room .replyQuote{margin-top:8px}
+        @media(max-width:1100px){.genesis-room .kpis{grid-template-columns:repeat(2,1fr)}.genesis-room .previewLayout{grid-template-columns:1fr}}
+        @media(max-width:720px){.genesis-room .sidebar{display:none}.genesis-room main{margin-left:0}.genesis-room .content{padding:14px}.genesis-room .top{padding:12px 14px;align-items:flex-start}.genesis-room dl{grid-template-columns:1fr}.genesis-room .kpis button:last-child:nth-child(odd){grid-column:1 / -1}}
+      `}</style>
+    </>
+  );
+}
+
+function Sortable({ label, sortKey, sort, onSort }) {
+  const active = sort.key === sortKey;
+  return (
+    <th aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" className={active ? 'sort on' : 'sort'} onClick={() => onSort(sortKey)}>
+        {label}<span aria-hidden="true">{active ? (sort.dir === 'asc' ? '↑' : '↓') : '↕'}</span>
+      </button>
+    </th>
+  );
+}
+
+export async function getServerSideProps(context) {
+  const gate = await guardDashboardPage(context, '/dashboard/genesis');
+  if (gate.redirect) return gate;
+  let room = null;
+  let loadError = '';
+  try {
+    room = JSON.parse(JSON.stringify(await readGenesisRoom(getSupabaseAdmin())));
+  } catch (error) {
+    console.error('genesis room', error?.code || error?.message);
+    loadError = 'Franchise Genesis could not be loaded. Refresh to try again.';
+  }
+  return {
+    props: {
+      perms: gate.perms,
+      platformLogo: gate.logo,
+      navOrder: gate.navOrder,
+      room,
+      loadError,
+    },
+  };
 }
