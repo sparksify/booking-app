@@ -245,8 +245,10 @@ test('a founder gmail from a finder is accepted when no business email verifies'
   assert.equal(result.hold_reason, null);
 });
 
-test('a founder-matching catch-all is accepted and stays out of the verified business count', async () => {
+test('a founder-matching Anymail catch-all stops before FullEnrich and Prospeo', async () => {
   const verified = [];
+  let fullEnrich = 0;
+  let prospeo = 0;
   const result = await enrichLead({
     business_name: 'Mercado Sin Nombre',
     owner_name: 'Julian Vega',
@@ -257,15 +259,18 @@ test('a founder-matching catch-all is accepted and stays out of the verified bus
     website_emails: ['hola@mercadosinnombre.com', 'info@mercadosinnombre.com'],
   }, {
     anymailPerson: async () => ({ email: 'julian@mercadosinnombre.com', calls: [{ finder: 'anymail_person', stage: 'email', credits: 1 }] }),
-    fullEnrich: async () => ({ work: 'studio@mercadosinnombre.com', personal: null, calls: [] }),
-    prospeo: null,
+    fullEnrich: async () => { fullEnrich += 1; return { work: 'studio@mercadosinnombre.com', personal: null, calls: [{ finder: 'fullenrich', stage: 'email', credits: 1 }] }; },
+    prospeo: async () => { prospeo += 1; return { email: 'julian.vega@mercadosinnombre.com', calls: [{ finder: 'prospeo', stage: 'email', credits: 1 }] }; },
     verifyEmail: async email => {
       verified.push(email);
-      return { result: 'catch_all' };
+      return { result: 'catch_all', calls: [{ finder: 'millionverifier', stage: 'email', credits: 1 }] };
     },
   });
+  assert.equal(fullEnrich, 0);
+  assert.equal(prospeo, 0);
   assert.equal(verified.includes('hola@mercadosinnombre.com'), false);
   assert.equal(verified.includes('info@mercadosinnombre.com'), false);
+  assert.deepEqual(verified, ['julian@mercadosinnombre.com']);
   assert.equal(result.email, 'julian@mercadosinnombre.com');
   assert.equal(result.email_owner, 'Julian Vega');
   assert.equal(result.inbox_type, 'catch_all');
@@ -275,8 +280,120 @@ test('a founder-matching catch-all is accepted and stays out of the verified bus
   assert.equal(result.loadable, false);
   assert.equal(result.hold_reason, null);
   assert.equal(result.flagged_emails.some(item => item.email === 'julian@mercadosinnombre.com'), false);
-  assert.ok(result.flagged_emails.some(item => item.email === 'studio@mercadosinnombre.com' && item.reason === 'catch_all'));
+  assert.equal((result.enrichment_stages_tried || []).some(stage => stage.startsWith('fullenrich:') || stage.startsWith('prospeo:')), false);
   assert.equal(leadStatusForContact(true, result), 'Accepted Catch-all');
+});
+
+test('an Anymail verified owner email stops before FullEnrich and Prospeo', async () => {
+  let fullEnrich = 0;
+  let prospeo = 0;
+  const result = await enrichLead({
+    owner_name: 'Tina Reo',
+    owner_confidence: 'high',
+    domain: 'reocheesewagon.com',
+  }, {
+    anymailPerson: async () => ({ email: 'tina@reocheesewagon.com', calls: [{ finder: 'anymail_person', stage: 'email', credits: 1 }] }),
+    fullEnrich: async () => { fullEnrich += 1; return { work: 'tina.reo@reocheesewagon.com', personal: null }; },
+    prospeo: async () => { prospeo += 1; return { email: 'tina.reo@reocheesewagon.com' }; },
+    verifyEmail: async () => ({ result: 'ok', calls: [{ finder: 'millionverifier', stage: 'email', credits: 1 }] }),
+  });
+  assert.equal(fullEnrich, 0);
+  assert.equal(prospeo, 0);
+  assert.equal(result.email, 'tina@reocheesewagon.com');
+  assert.equal(result.email_source, 'anymail_person');
+  assert.equal(result.inbox_type, 'personal');
+  assert.equal(result.verification, 'ok');
+  assert.equal(result.enriched, true);
+  assert.equal(result.loadable, true);
+  assert.equal(leadStatusForContact(true, result), 'Enriched');
+});
+
+test('an Anymail miss still falls back to FullEnrich', async () => {
+  let fullEnrich = 0;
+  const result = await enrichLead({
+    owner_name: 'Tina Reo',
+    owner_confidence: 'high',
+    domain: 'reocheesewagon.com',
+  }, {
+    anymailPerson: async () => ({ email: null, calls: [{ finder: 'anymail_person', stage: 'email', credits: 1 }] }),
+    fullEnrich: async () => {
+      fullEnrich += 1;
+      return { work: 'tina@reocheesewagon.com', personal: null, calls: [{ finder: 'fullenrich', stage: 'email', credits: 1 }] };
+    },
+    prospeo: async () => { throw new Error('prospeo should not run after a verified FullEnrich hit'); },
+    verifyEmail: async () => ({ result: 'ok' }),
+  });
+  assert.equal(fullEnrich, 1);
+  assert.equal(result.email, 'tina@reocheesewagon.com');
+  assert.equal(result.email_source, 'fullenrich');
+  assert.equal(result.verification, 'ok');
+  assert.equal(result.loadable, true);
+});
+
+test('an Anymail email that fails verification still falls back to FullEnrich', async () => {
+  let fullEnrich = 0;
+  const result = await enrichLead({
+    owner_name: 'Isaiah Archetype',
+    owner_confidence: 'medium',
+    domain: 'drinkarchetype.com',
+  }, {
+    anymailPerson: async () => ({ email: 'isaiah@drinkarchetype.com', calls: [{ finder: 'anymail_person', stage: 'email', credits: 1 }] }),
+    fullEnrich: async () => {
+      fullEnrich += 1;
+      return { work: 'isaiah.archetype@drinkarchetype.com', personal: null, calls: [{ finder: 'fullenrich', stage: 'email', credits: 1 }] };
+    },
+    prospeo: null,
+    verifyEmail: async email => ({ result: email.startsWith('isaiah@') ? 'reject' : 'ok' }),
+  });
+  assert.equal(fullEnrich, 1);
+  assert.equal(result.email, 'isaiah.archetype@drinkarchetype.com');
+  assert.equal(result.email_source, 'fullenrich');
+  assert.equal(result.verification, 'ok');
+  assert.ok(result.flagged_emails.some(item => item.email === 'isaiah@drinkarchetype.com' && item.reason === 'reject'));
+});
+
+test('an Anymail catch-all on another domain still falls back to FullEnrich', async () => {
+  let fullEnrich = 0;
+  const result = await enrichLead({
+    owner_name: 'Tina Reo',
+    owner_confidence: 'high',
+    domain: 'reocheesewagon.com',
+  }, {
+    anymailPerson: async () => ({ email: 'tina@otherwagon.com', calls: [{ finder: 'anymail_person', stage: 'email', credits: 1 }] }),
+    fullEnrich: async () => {
+      fullEnrich += 1;
+      return { work: 'tina@reocheesewagon.com', personal: null, calls: [{ finder: 'fullenrich', stage: 'email', credits: 1 }] };
+    },
+    prospeo: null,
+    verifyEmail: async email => ({ result: email.endsWith('@otherwagon.com') ? 'catch_all' : 'ok' }),
+  });
+  assert.equal(fullEnrich, 1);
+  assert.equal(result.email, 'tina@reocheesewagon.com');
+  assert.equal(result.email_source, 'fullenrich');
+  assert.equal(result.verification, 'ok');
+  assert.ok(result.flagged_emails.some(item => item.email === 'tina@otherwagon.com' && item.reason === 'catch_all'));
+});
+
+test('an Anymail catch-all that does not match the founder still falls back to FullEnrich', async () => {
+  let fullEnrich = 0;
+  const result = await enrichLead({
+    owner_name: 'Julian Vega',
+    owner_confidence: 'high',
+    domain: 'mercadosinnombre.com',
+  }, {
+    anymailPerson: async () => ({ email: 'studio@mercadosinnombre.com', calls: [{ finder: 'anymail_person', stage: 'email', credits: 1 }] }),
+    fullEnrich: async () => {
+      fullEnrich += 1;
+      return { work: 'julian@mercadosinnombre.com', personal: null, calls: [{ finder: 'fullenrich', stage: 'email', credits: 1 }] };
+    },
+    prospeo: null,
+    verifyEmail: async email => ({ result: email.startsWith('studio@') ? 'catch_all' : 'ok' }),
+  });
+  assert.equal(fullEnrich, 1);
+  assert.equal(result.email, 'julian@mercadosinnombre.com');
+  assert.equal(result.email_source, 'fullenrich');
+  assert.equal(result.verification, 'ok');
+  assert.ok(result.flagged_emails.some(item => item.email === 'studio@mercadosinnombre.com' && item.reason === 'catch_all'));
 });
 
 test('a founder catch-all on the business domain is kept ahead of freemail', async () => {
