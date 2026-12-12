@@ -39,8 +39,11 @@ function pack(biz, fields, tried, calls, flagged) {
  * Email order after a confirmed owner:
  * website addresses, then Anymail Finder, FullEnrich, and Prospeo when a key is configured.
  * A verified founder inbox on a business domain wins immediately.
- * Otherwise a founder-matching catch-all is kept ahead of founder freemail
- * (a freemail that matches the owner, or a non-role website freemail that carries the business name).
+ * A confirmed-owner catch-all from Anymail Finder on that same domain also wins
+ * immediately, so FullEnrich and Prospeo are not called.
+ * Any other founder-matching catch-all is kept ahead of founder freemail
+ * (a freemail that matches the owner, or a non-role website freemail that carries the business name)
+ * while the search continues.
  * Role inboxes are never contacts. Accepted freemail and catch-all keep loadable
  * false here so the legacy outreach flag stays off. The Smartlead bridge treats
  * confirmed-owner freemail and confirmed-owner catch-all on the business domain as usable.
@@ -118,6 +121,20 @@ export async function enrichLead(biz, deps) {
     flag(previous.email, previous.inbox_type, previous.source);
   }
 
+  function acceptCatchAll(candidate) {
+    if (fallback && fallback.email !== candidate.email) discardFallback();
+    else fallback = null;
+    return pack(biz, {
+      email: candidate.email,
+      owner: candidate.owner,
+      source: candidate.source,
+      inbox_type: 'catch_all',
+      verification: 'catch_all',
+      loadable: false,
+      verdict: candidate.verdict,
+    }, tried, calls, flagged);
+  }
+
   function finish(holdReason, extra = {}) {
     if (!fallback) return pack(biz, { source: 'not_found', holdReason, ...extra }, tried, calls, flagged);
     return pack(biz, {
@@ -171,9 +188,11 @@ export async function enrichLead(biz, deps) {
     const result = verdict?.result || verdict;
     if (result === 'catch_all') {
       if (matched) {
-        rememberFallback({
+        const candidate = {
           email: normalized, owner: matched.full, source, inbox_type: 'catch_all', verification: 'catch_all', verdict,
-        });
+        };
+        if (source === 'anymail_person' && domainsAlign(normalized, biz.domain)) return acceptCatchAll(candidate);
+        rememberFallback(candidate);
       } else flag(normalized, 'catch_all', source);
       return null;
     }
