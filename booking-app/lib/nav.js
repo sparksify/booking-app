@@ -11,7 +11,7 @@ export const NAV_ITEMS = [
   { href: '/dashboard/pipeline',    label: 'Genesis Agent', icon: 'pipeline',  perm: 'page_pipeline' },
   { href: '/dashboard/scout',       label: 'Scout',         icon: 'pipeline',  perm: 'page_pipeline' },
   { href: '/dashboard/genesis-pipeline', label: 'Genesis Pipeline', icon: 'pipeline', perm: 'page_pipeline' },
-  { href: '/dashboard/genesis', label: 'Genesis Data Room', icon: 'pipeline', perm: 'page_pipeline' },
+  { href: '/dashboard/radar', label: 'Radar', icon: 'pipeline', perm: 'page_pipeline' },
   { href: '/dashboard/ad-stats',    label: 'Ad Stats',       icon: 'ads',       perm: 'page_ad_stats' },
   // Hidden from the sidebar for now (pages remain reachable by direct URL):
   // { href: '/dashboard/prospects',   label: 'Prospecting', icon: 'clients', perm: 'page_prospecting' },
@@ -20,12 +20,18 @@ export const NAV_ITEMS = [
   { href: '/dashboard/settings',    label: 'Settings',       icon: 'settings',  perm: 'page_settings' },
 ];
 
+/** Saved sidebar orders that still name the Data Room by its previous route. */
+const NAV_HREF_ALIASES = {
+  '/dashboard/radar': ['/dashboard/genesis'],
+};
+
 /** NAV_ITEMS sorted by a stored order of hrefs (unknown items keep default order at the end). */
 export function orderedNavItems(order) {
   if (!Array.isArray(order) || order.length === 0) return NAV_ITEMS;
   const rank = href => {
-    const i = order.indexOf(href);
-    return i === -1 ? NAV_ITEMS.length + NAV_ITEMS.findIndex(n => n.href === href) : i;
+    const candidates = [href, ...(NAV_HREF_ALIASES[href] || [])];
+    const i = candidates.map(candidate => order.indexOf(candidate)).find(index => index !== -1);
+    return i === undefined ? NAV_ITEMS.length + NAV_ITEMS.findIndex(n => n.href === href) : i;
   };
   return [...NAV_ITEMS].sort((a, b) => rank(a.href) - rank(b.href));
 }
