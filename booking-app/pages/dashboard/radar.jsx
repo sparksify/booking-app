@@ -8,6 +8,7 @@ import { guardDashboardPage } from '@/lib/pageAccess';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { readGenesisRoom } from '@/lib/pipeline/genesisRoomQuery.mjs';
 import { mergeGaps, sequencePreview, SEQUENCE_URL } from '@/lib/pipeline/genesisSequencePreview.mjs';
+import MasterRegistry from '@/components/radar/MasterRegistry';
 
 const FALLBACK = {
   generated_at: null,
@@ -286,11 +287,14 @@ function Drawer({ brand, onClose }) {
   );
 }
 
-export default function RadarDataRoom({ perms, platformLogo, navOrder, room, loadError = '' }) {
+export default function RadarDataRoom({ perms, platformLogo, navOrder, room, loadError = '', registryTotal: registryTotalProp = null }) {
   const [data, setData] = useState(room || FALLBACK);
   const [error, setError] = useState(loadError);
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState('brands');
+  const [registryTotal, setRegistryTotal] = useState(registryTotalProp);
+  const [registryUpdated, setRegistryUpdated] = useState(null);
+  const [registryRefresh, setRegistryRefresh] = useState(0);
   const [query, setQuery] = useState('');
   const [source, setSource] = useState('All');
   const [stage, setStage] = useState('All');
@@ -367,6 +371,7 @@ export default function RadarDataRoom({ perms, platformLogo, navOrder, room, loa
 
   async function refresh() {
     setRefreshing(true);
+    setRegistryRefresh(current => current + 1);
     try {
       const response = await fetch('/api/dashboard/genesis-room');
       const payload = await response.json();
@@ -380,7 +385,18 @@ export default function RadarDataRoom({ perms, platformLogo, navOrder, room, loa
     }
   }
 
+  function selectTab(next) {
+    setTab(next);
+    setOpenId(null);
+  }
+
+  function onRegistryMeta(meta) {
+    if (typeof meta?.total === 'number') setRegistryTotal(meta.total);
+    if (meta?.generatedAt) setRegistryUpdated(meta.generatedAt);
+  }
+
   function openKpi(name) {
+    setOpenId(null);
     if (name === 'warm') { setTab('replies'); return; }
     if (name === 'excluded') { setTab('excluded'); return; }
     setTab('brands');
@@ -410,29 +426,34 @@ export default function RadarDataRoom({ perms, platformLogo, navOrder, room, loa
             <header className="top">
               <div>
                 <h1>Radar</h1>
-                <p>Live data room. Read only — nothing here sends email or spends enrichment credits.</p>
+                <p>{tab === 'registry'
+                  ? 'Master registry of locked prospects and the outreach touches already logged.'
+                  : 'Live data room. Read only — nothing here sends email or spends enrichment credits.'}</p>
               </div>
               <div className="topActions">
-                <time>{data.generated_at ? `Updated ${formatWhen(data.generated_at)} CT` : 'Not loaded yet'}</time>
+                <time>{tab === 'registry'
+                  ? (registryUpdated ? `Updated ${formatWhen(registryUpdated)} CT` : 'Registry not loaded yet')
+                  : (data.generated_at ? `Updated ${formatWhen(data.generated_at)} CT` : 'Not loaded yet')}</time>
                 <button type="button" className="refresh" onClick={refresh} disabled={refreshing}>{refreshing ? 'Refreshing…' : 'Refresh'}</button>
               </div>
             </header>
             <div className="content">
               {error ? <div className="banner bad">{error}</div> : null}
               {data.warnings?.length > 0 ? <div className="banner wait">{data.warnings.join(' · ')}</div> : null}
-              <section className="kpis" aria-label="Live counts">
+              {tab !== 'registry' && <section className="kpis" aria-label="Live counts">
                 <button type="button" onClick={() => openKpi('all')}><strong>{kpis.total_brands.toLocaleString('en-US')}</strong><span>Total brands tracked</span><em>Radar, intake, and history</em></button>
                 <button type="button" onClick={() => openKpi('ready')}><strong>{kpis.ready.toLocaleString('en-US')}</strong><span>Qualified / ready to send</span><em>Enriched contacts not loaded</em></button>
                 <button type="button" onClick={() => openKpi('sent')}><strong>{kpis.sent.toLocaleString('en-US')}</strong><span>Sent / loaded to Smartlead</span><em>Includes leads that later replied</em></button>
                 <button type="button" onClick={() => openKpi('warm')}><strong>{kpis.warm_replies.toLocaleString('en-US')}</strong><span>Warm and interested replies</span><em>Interested, not-now, and real questions</em></button>
                 <button type="button" onClick={() => openKpi('excluded')}><strong>{kpis.excluded.toLocaleString('en-US')}</strong><span>Excluded franchises</span><em>Pipeline list and catalog, deduped</em></button>
-              </section>
+              </section>}
 
               <div className="tabs" role="tablist">
-                <button type="button" role="tab" aria-selected={tab === 'brands'} className={tab === 'brands' ? 'on' : ''} onClick={() => setTab('brands')}>All brands</button>
-                <button type="button" role="tab" aria-selected={tab === 'replies'} className={tab === 'replies' ? 'on' : ''} onClick={() => setTab('replies')}>Warm replies <em>{kpis.warm_replies}</em></button>
-                <button type="button" role="tab" aria-selected={tab === 'outbound'} className={tab === 'outbound' ? 'on' : ''} onClick={() => setTab('outbound')}>Outbound messages</button>
-                <button type="button" role="tab" aria-selected={tab === 'excluded'} className={tab === 'excluded' ? 'on' : ''} onClick={() => setTab('excluded')}>Excluded franchises <em>{kpis.excluded}</em></button>
+                <button type="button" role="tab" aria-selected={tab === 'brands'} className={tab === 'brands' ? 'on' : ''} onClick={() => selectTab('brands')}>All brands</button>
+                <button type="button" role="tab" aria-selected={tab === 'replies'} className={tab === 'replies' ? 'on' : ''} onClick={() => selectTab('replies')}>Warm replies <em>{kpis.warm_replies}</em></button>
+                <button type="button" role="tab" aria-selected={tab === 'outbound'} className={tab === 'outbound' ? 'on' : ''} onClick={() => selectTab('outbound')}>Outbound messages</button>
+                <button type="button" role="tab" aria-selected={tab === 'excluded'} className={tab === 'excluded' ? 'on' : ''} onClick={() => selectTab('excluded')}>Excluded franchises <em>{kpis.excluded}</em></button>
+                <button type="button" role="tab" aria-selected={tab === 'registry'} className={tab === 'registry' ? 'on' : ''} onClick={() => selectTab('registry')}>Master Registry{registryTotal != null ? <em>{registryTotal.toLocaleString('en-US')}</em> : null}</button>
               </div>
 
               {tab === 'brands' && (
@@ -592,6 +613,7 @@ export default function RadarDataRoom({ perms, platformLogo, navOrder, room, loa
                   </footer>
                 </section>
               )}
+              <MasterRegistry active={tab === 'registry'} refreshKey={registryRefresh} onMeta={onRegistryMeta} />
             </div>
           </main>
         </div>
@@ -741,11 +763,19 @@ export async function getServerSideProps(context) {
   if (gate.redirect) return gate;
   let room = null;
   let loadError = '';
+  let registryTotal = null;
+  const db = getSupabaseAdmin();
   try {
-    room = JSON.parse(JSON.stringify(await readGenesisRoom(getSupabaseAdmin())));
+    room = JSON.parse(JSON.stringify(await readGenesisRoom(db)));
   } catch (error) {
     console.error('radar room', error?.code || error?.message);
     loadError = 'Radar could not be loaded. Refresh to try again.';
+  }
+  try {
+    const { count, error } = await db.from('radar_registry').select('id', { count: 'exact', head: true });
+    if (!error && typeof count === 'number') registryTotal = count;
+  } catch (error) {
+    console.error('radar registry count', error?.code || error?.message);
   }
   return {
     props: {
@@ -754,6 +784,7 @@ export async function getServerSideProps(context) {
       navOrder: gate.navOrder,
       room,
       loadError,
+      registryTotal,
     },
   };
 }
