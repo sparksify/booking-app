@@ -57,9 +57,10 @@ Set these Vercel environment variables on the production project:
 | `SMARTLEAD_WEBHOOK_SECRET` | Reply webhook | `POST /api/webhooks/pipeline-reply` checks `x-smartlead-signature` or `Authorization` against this value when it is set. |
 | `SLACK_WEBHOOK_URL` | Reply alerts | Incoming `INTERESTED` and `QUESTION` replies are posted here. Replies are still saved when it is empty. |
 | `PROSPEO_API_KEY` | Paid email finder | Last finder in the owner-name waterfall. Skipped when the key is empty, and never called unless the owner first and last name are confirmed by two sources or `finder_override` is true. |
+| `ENROW_API_KEY` | Paid email finder | Runs after Anymail Finder and before FullEnrich, only when Anymail returned no usable email. Skipped with no error when the key is empty. |
 
 Also keep the existing enrichment credentials (`MILLIONVERIFIER_API_KEY`,
-`ANTHROPIC_API_KEY`, `ANYMAIL_FINDER_API_KEY`, `FULLENRICH_API_KEY`, `SERP_API_KEY`).
+`ANTHROPIC_API_KEY`, `ANYMAIL_FINDER_API_KEY`, `ENROW_API_KEY`, `FULLENRICH_API_KEY`, `SERP_API_KEY`).
 `SMARTLEAD_CAMPAIGN_ID` remains the
 older manual pipeline campaign. Do not point `GENESIS_SMARTLEAD_CAMPAIGN_ID` at
 that campaign unless that campaign has the approved `halloway.co/franchiseyourbusiness`

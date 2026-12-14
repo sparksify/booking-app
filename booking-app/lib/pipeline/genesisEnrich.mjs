@@ -1,5 +1,5 @@
 import { parseOwnerNames, personParts } from './ownerNames.mjs';
-import { domainsAlign, emailMatchesBusiness, emailMatchesOwner, inboxKind, paidFinderAllowed } from './ownerGate.mjs';
+import { domainsAlign, emailHost, emailMatchesBusiness, emailMatchesOwner, inboxKind, paidFinderAllowed } from './ownerGate.mjs';
 
 export function sumCredits(calls) {
   return (calls || []).reduce((total, call) => total + (Number(call.credits) || 0), 0);
@@ -37,18 +37,28 @@ function pack(biz, fields, tried, calls, flagged) {
 
 /**
  * Email order after a confirmed owner:
- * website addresses, then Anymail Finder, FullEnrich, and Prospeo when a key is configured.
- * A verified founder inbox on a business domain wins immediately.
- * A confirmed-owner catch-all from Anymail Finder on that same domain also wins
- * immediately, so FullEnrich and Prospeo are not called.
- * Any other founder-matching catch-all is kept ahead of founder freemail
- * (a freemail that matches the owner, or a non-role website freemail that carries the business name)
- * while the search continues.
- * Role inboxes are never contacts. Accepted freemail and catch-all keep loadable
- * false here so the legacy outreach flag stays off. The Smartlead bridge treats
- * confirmed-owner freemail and confirmed-owner catch-all on the business domain as usable.
+ * website addresses, then Anymail Finder, Enrow, FullEnrich, and Prospeo when a key is configured.
+ * Enrow runs only after Anymail returns no usable email, and is omitted when no client is passed.
+ * A verified personal inbox wins immediately.
+ * A catch-all on the business's own domain is accepted for that confirmed owner
+ * whatever the local part is, and later finders are not called. The result stays
+ * inbox_type catch_all so the status stays visible.
+ * Role inboxes, catch-alls on another domain, and verifier results other than
+ * ok or catch_all (including MillionVerifier invalid) are rejected.
+ * Founder freemail is kept while the search continues and still wins when nothing
+ * better is found.
+ * Accepted freemail and catch-all keep loadable false here so the legacy outreach
+ * flag stays off. The Smartlead bridge treats confirmed-owner freemail and
+ * confirmed-owner catch-all on the business domain as usable.
  * No web search runs in this stage. Unconfirmed owners spend no finder credits.
  */
+
+function onBusinessDomain(email, domain) {
+  const host = emailHost(email);
+  const business = String(domain || '').toLowerCase().replace(/^www\./, '').replace(/\.+$/, '');
+  if (!host || !business) return false;
+  return domainsAlign(email, business);
+}
 
 export function leadStatusForContact(confirmed, enriched) {
   if (!confirmed) return 'Needs Founder';
@@ -187,13 +197,17 @@ export async function enrichLead(biz, deps) {
     if (Array.isArray(verdict?.calls)) calls.push(...verdict.calls);
     const result = verdict?.result || verdict;
     if (result === 'catch_all') {
-      if (matched) {
-        const candidate = {
-          email: normalized, owner: matched.full, source, inbox_type: 'catch_all', verification: 'catch_all', verdict,
-        };
-        if (source === 'anymail_person' && domainsAlign(normalized, biz.domain)) return acceptCatchAll(candidate);
-        rememberFallback(candidate);
-      } else flag(normalized, 'catch_all', source);
+      if (onBusinessDomain(normalized, biz.domain)) {
+        return acceptCatchAll({
+          email: normalized,
+          owner: matched?.full || owner,
+          source,
+          inbox_type: 'catch_all',
+          verification: 'catch_all',
+          verdict,
+        });
+      }
+      flag(normalized, 'catch_all', source);
       return null;
     }
     if (result !== 'ok') {
@@ -230,6 +244,15 @@ export async function enrichLead(biz, deps) {
       tried.push(`anymail_person:${name.full}`);
       const found = await deps.anymailPerson(name, biz.domain, biz);
       const hit = await consider(asEmail(found, calls), name.full, 'anymail_person');
+      if (hit) return hit;
+    }
+  }
+
+  if (deps.enrow) {
+    for (const name of people) {
+      tried.push(`enrow:${name.full}`);
+      const found = await deps.enrow(name, biz.domain, biz);
+      const hit = await consider(asEmail(found, calls), name.full, 'enrow');
       if (hit) return hit;
     }
   }

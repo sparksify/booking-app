@@ -1,10 +1,11 @@
 const HIT_FINDERS = new Set([
-  'anymail_person', 'fullenrich', 'fullenrich_personal', 'prospeo',
+  'anymail_person', 'enrow', 'fullenrich', 'fullenrich_personal', 'prospeo',
   'website_email',
 ]);
 
 const FINDER_LABELS = {
   anymail_person: 'Anymail Finder',
+  enrow: 'Enrow',
   fullenrich: 'FullEnrich',
   fullenrich_personal: 'FullEnrich personal',
   prospeo: 'Prospeo',

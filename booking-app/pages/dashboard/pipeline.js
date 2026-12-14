@@ -90,6 +90,7 @@ const SOURCE_LABELS = {
   website_email:       'Website',
   anymail_person:      'Anymail',
   anymail_company:     'Anymail Co',
+  enrow:               'Enrow',
   prospeo:             'Prospeo',
   fullenrich:          'FullEnrich',
   fullenrich_personal: 'FullEnrich (personal)',
