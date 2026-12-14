@@ -180,17 +180,17 @@ function RegistryDrawer({ record, touches, loading, error, full, onClose }) {
   );
 }
 
-export default function MasterRegistry({ active, refreshKey = 0, onMeta }) {
+export default function MasterRegistry({ active, refreshKey = 0, onMeta, initialStatus = '', initialQuery = '' }) {
   const [summary, setSummary] = useState(null);
   const [rows, setRows] = useState([]);
   const [matchCount, setMatchCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [query, setQuery] = useState('');
-  const [debounced, setDebounced] = useState('');
+  const [query, setQuery] = useState(initialQuery);
+  const [debounced, setDebounced] = useState(initialQuery);
   const [owner, setOwner] = useState('');
   const [channel, setChannel] = useState('');
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState(initialStatus);
   const [pageSize, setPageSize] = useState(25);
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState({ key: 'claimed_at', dir: 'desc' });
