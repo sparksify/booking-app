@@ -1,6 +1,6 @@
 import { parseOwnerNames, personParts } from './ownerNames.mjs';
 
-const ROLE_LOCAL = /^(info|contact|hello|hola|admin|sales|support|office|booking|bookings|reservations|reserve|hi|team|mail|enquiries|inquiries|help|jobs|careers|press|media|marketing|accounts|billing|orders|catering|eat|concierge|frontdesk|reception|noreply|no-reply|donotreply)$/i;
+const ROLE_LOCAL = /^(info|contact|hello|hola|admin|sales|support|service|office|booking|bookings|reservations|reserve|hi|team|mail|enquiries|inquiries|help|jobs|careers|press|media|marketing|accounts|billing|orders|catering|eat|concierge|frontdesk|reception|noreply|no-reply|donotreply)$/i;
 const FREEMAIL = /@(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|aol|icloud|me|msn|protonmail|proton|gmx|pm)\./i;
 
 export function cleanPhone(value) {

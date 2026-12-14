@@ -1,6 +1,7 @@
 export const config = { maxDuration: 290 };
 
 import { enrichLead } from '@/lib/pipeline/genesisEnrich.mjs';
+import { findEnrowEmail } from '@/lib/pipeline/enrowFinder.mjs';
 import { combineVerification } from '@/lib/pipeline/verifyDecision.mjs';
 import { hasFullName } from '@/lib/pipeline/ownerNames.mjs';
 import { requirePipelineAccess } from '@/lib/scout/auth';
@@ -128,11 +129,13 @@ async function fullEnrichLookup(firstName, lastName, domain, businessName) {
 }
 
 export async function enrichOne(biz) {
+  const enrowKey = String(process.env.ENROW_API_KEY || '').trim();
   return enrichLead(biz, {
     anymailPerson: ANYMAIL_KEY ? async (person, domain) => {
       const email = await anymailPerson(person.full, domain);
       return { email, calls: [{ finder: 'anymail_person', stage: 'email', credits: 1 }] };
     } : null,
+    enrow: enrowKey ? async (person, domain) => findEnrowEmail(person, domain) : null,
     fullEnrich: FULLENRICH_KEY ? async (person, domain, business) => {
       const found = await fullEnrichLookup(person.first, person.last, domain, business.business_name);
       return { ...found, calls: [{ finder: 'fullenrich', stage: 'email', credits: 1 }] };
@@ -228,6 +231,8 @@ export default async function handler(req, res) {
         website_personal_won: results.filter(r => r.email_source === 'website_email' && r.inbox_type === 'personal').length,
         anymail_person_attempted: results.filter(r => r.enrichment_stages_tried?.some(s => s.startsWith('anymail_person:'))).length,
         anymail_person_won: results.filter(r => r.email_source === 'anymail_person').length,
+        enrow_attempted: results.filter(r => r.enrichment_stages_tried?.some(s => s.startsWith('enrow:'))).length,
+        enrow_won: results.filter(r => r.email_source === 'enrow').length,
         fullenrich_attempted: results.filter(r => r.enrichment_stages_tried?.some(s => s.startsWith('fullenrich:') && s !== 'fullenrich:skipped_budget')).length,
         fullenrich_won: results.filter(r => r.email_source === 'fullenrich' || r.email_source === 'fullenrich_personal').length,
         prospeo_attempted: results.filter(r => r.enrichment_stages_tried?.some(s => s.startsWith('prospeo:'))).length,
