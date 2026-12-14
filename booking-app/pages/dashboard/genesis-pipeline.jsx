@@ -78,18 +78,18 @@ export default function GenesisPipelinePage({ perms, platformLogo, navOrder }) {
   const finders = stats.finders || [];
 
   return <>
-    <Head><title>Genesis Pipeline — KANSO</title></Head>
+    <Head><title>RADAR Enrichment — KANSO</title></Head>
     <div className="shell">
       <aside>
         <div className="logo"><BrandLogo logo={platformLogo} /></div>
         <div className="section">AI Workflows</div>
-        <nav>{visibleNav(perms, navOrder).map(item => <Link key={item.href} href={item.href} className={item.href === '/dashboard/genesis-pipeline' ? 'active' : ''}><span className="navDot">{item.href === '/dashboard/genesis-pipeline' ? '◎' : '○'}</span>{item.label}</Link>)}</nav>
+        <nav>{visibleNav(perms, navOrder).map(item => <Link key={item.href} href={item.href} className={item.href === '/dashboard/radar' ? 'active' : ''}><span className="navDot">{item.href === '/dashboard/radar' ? '◎' : '○'}</span>{item.label}</Link>)}</nav>
         <div className="user"><SidebarUser /></div>
       </aside>
       <main>
         <header>
           <div>
-            <h1>Genesis Pipeline</h1>
+            <h1>RADAR · Enrichment results</h1>
             <p>Owner name first. Business-domain emails first. Drafts stay unsent.</p>
           </div>
           <a className="csv" href={tab === 'franchises' ? '/api/dashboard/genesis-pipeline?format=franchises' : '/api/dashboard/genesis-pipeline?format=csv'}>{tab === 'franchises' ? 'Export franchises' : 'Export CSV'}</a>

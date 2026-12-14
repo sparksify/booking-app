@@ -17,11 +17,11 @@ function fallbackBusinesses() {
   }));
 }
 
-export default function HubPage(props) {
+export default function HubClassicPage(props) {
   return (
     <>
       <Head>
-        <title>Hub</title>
+        <title>Classic Hub</title>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="application-name" content="Hub" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -29,16 +29,18 @@ export default function HubPage(props) {
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="Hub" />
         <meta name="theme-color" content="#0D1B2E" />
-        <link rel="manifest" href="/hub.webmanifest" />
-        <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+        <link rel="manifest" href="/kanso.webmanifest" />
+        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
       </Head>
       <HubScreen {...props} />
     </>
   );
 }
 
+HubClassicPage.noShell = true;
+
 export async function getServerSideProps(context) {
-  const gate = await guardDashboardPage(context, '/dashboard/hub');
+  const gate = await guardDashboardPage(context, '/dashboard/hub/classic');
   if (gate.redirect) return gate;
   context.res.setHeader('Cache-Control', 'private, no-store');
   const now = new Date();

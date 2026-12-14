@@ -9,7 +9,6 @@ import {
   isReplyAction,
   isSendAction,
   kansoUnreadable,
-  loadDisconnected,
   loadKanso,
   prefersHub,
   sliceRecords,
@@ -106,12 +105,6 @@ test('an empty kanso schema is not connected, and rows become real counts', () =
   }, wednesday);
   assert.equal(pulse.connected, true);
   assert.deepEqual(pulse.metrics, { new_today: 1, new_week: 1, processed: 1, outreach: 1, replies: 1 });
-});
-
-test('deal flow and wendbury stay disconnected until a loader is added', async () => {
-  const pulse = await loadDisconnected();
-  assert.equal(pulse.connected, false);
-  assert.equal(pulse.metrics, null);
 });
 
 test('kanso stays disconnected when the schema is locked or empty', async () => {

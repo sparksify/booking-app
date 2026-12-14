@@ -25,7 +25,7 @@ export default function GenesisIntake() {
     try {
       const r = await fetch('/api/dashboard/genesis-intake', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': request.current.key }, body: serialized });
       const d = await r.json(); if (!r.ok) throw new Error(d.error);
-      setNotice(`Saved ${d.business_name}. Genesis will process it in the background. Receipt: ${d.id}`); setForm({}); request.current = null; await load();
+      setNotice(`Saved ${d.business_name}. RADAR will process it in the background. Receipt: ${d.id}`); setForm({}); request.current = null; await load();
     } catch (e) { setError(e.message || 'Submission failed. You can safely retry.'); }
     finally { setBusy(false); }
   }
@@ -41,9 +41,9 @@ export default function GenesisIntake() {
     <h2 style={{ margin: '0 0 8px', color: '#0F172A' }}>Incoming leads</h2>
     <p style={{ color: '#64748B', lineHeight: 1.6 }}>Grok submissions still verify or enrich, then wait here for a manual campaign load. Harbor, Claude, Scout, Donna, and sheet imports that send <code>source_agent</code> run the franchise gate, the owner-name waterfall, and email verification. Usable leads queue for Smartlead and load only after live mode is turned on.</p>
     <details style={{ background: '#F1F5F9', padding: 16, borderRadius: 10, marginBottom: 20 }}>
-      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Connect Grok to Genesis</summary>
+      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Connect Grok to RADAR</summary>
       <p>POST one business to <code style={{ overflowWrap: 'anywhere' }}>{origin}/api/genesis/intake</code></p>
-      <p>Use your Genesis bearer token and a unique <code>Idempotency-Key</code>. Reuse the same key when retrying the same submission.</p>
+      <p>Use your RADAR bearer token and a unique <code>Idempotency-Key</code>. Reuse the same key when retrying the same submission.</p>
       <pre style={{ whiteSpace: 'pre-wrap', background: 'white', padding: 12, borderRadius: 6 }}>{JSON.stringify({ business_name: 'Example Coffee', owner_name: 'Jamie Morgan', email: 'jamie@example.com', phone: '+1 312 555 0100', website: 'https://example.com', city: 'Chicago, IL', research_notes: 'Independent owner-operated business with expansion potential.' }, null, 2)}</pre>
       <p><a href="/genesis-intake-openapi.json" target="_blank" rel="noreferrer">OpenAPI connection schema</a> · <a href="/genesis-grok-instructions.txt" target="_blank" rel="noreferrer">Instructions to give Grok</a></p>
       {configured === false && <p style={{ color: '#92400E' }}>The Grok API token still needs to be configured on the server. Signed-in form submissions are available.</p>}
@@ -57,7 +57,7 @@ export default function GenesisIntake() {
       </div>
       <label style={{ display: 'grid', gap: 5, fontSize: 13, marginTop: 14 }}>Research and franchise potential<textarea maxLength={12000} rows={3} value={form.research_notes || ''} onChange={e => setForm({ ...form, research_notes: e.target.value })} style={field} /></label>
       <p style={{ color: '#64748B', fontSize: 12 }}>Submit only businesses already confirmed not to be franchises.</p>
-      <button disabled={busy} style={{ ...button, opacity: busy ? .5 : 1 }}>{busy ? 'Working…' : 'Send to Genesis'}</button>
+      <button disabled={busy} style={{ ...button, opacity: busy ? .5 : 1 }}>{busy ? 'Working…' : 'Send to RADAR'}</button>
     </form>
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}><h3>Recent submissions</h3><button onClick={load} style={{ ...button, background: '#334155' }}>Refresh</button></div>
     {!rows.length && <p style={{ color: '#64748B' }}>No incoming leads yet.</p>}

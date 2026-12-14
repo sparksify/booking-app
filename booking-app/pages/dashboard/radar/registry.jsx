@@ -100,7 +100,7 @@ function matchesStage(brand, stage) {
 }
 
 function sourceLabel(group) {
-  return group === 'Genesis' ? 'Radar' : group;
+  return group === 'Genesis' ? 'RADAR' : group;
 }
 
 function matchesSource(brand, source) {
@@ -417,7 +417,7 @@ export default function RadarDataRoom({
 
   return (
     <>
-      <Head><title>Radar — KANSO</title></Head>
+      <Head><title>RADAR Registry — KANSO</title></Head>
       <div className="genesis-room">
         <div className="shell">
           <aside className="sidebar">
@@ -435,7 +435,7 @@ export default function RadarDataRoom({
           <main>
             <header className="top">
               <div>
-                <h1>Radar</h1>
+                <h1>RADAR Registry</h1>
                 <p>{tab === 'registry'
                   ? 'Master registry of locked prospects and the outreach touches already logged.'
                   : 'Live data room. Read only — nothing here sends email or spends enrichment credits.'}</p>
@@ -769,7 +769,7 @@ function Sortable({ label, sortKey, sort, onSort }) {
 }
 
 export async function getServerSideProps(context) {
-  const gate = await guardDashboardPage(context, '/dashboard/radar');
+  const gate = await guardDashboardPage(context, '/dashboard/radar/registry');
   if (gate.redirect) return gate;
   let room = null;
   let loadError = '';

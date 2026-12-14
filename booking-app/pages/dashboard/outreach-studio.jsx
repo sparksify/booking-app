@@ -261,7 +261,7 @@ export default function OutreachStudio() {
             <div key={l} style={{padding:"7px 10px",borderRadius:7,cursor:"pointer",color:T.gray500,fontSize:13,marginBottom:1}}>{l}</div>
           ))}
           <div style={{margin:"12px 10px 6px",fontSize:10,fontWeight:700,color:T.gray400,letterSpacing:"0.08em",textTransform:"uppercase"}}>AI Workflows</div>
-          <div style={{padding:"7px 10px",borderRadius:7,cursor:"pointer",color:T.gray500,fontSize:13,marginBottom:1}}>Genesis Agent</div>
+          <div style={{padding:"7px 10px",borderRadius:7,cursor:"pointer",color:T.gray500,fontSize:13,marginBottom:1}}>RADAR</div>
           <div style={{padding:"8px 10px",borderRadius:7,background:"rgba(0,87,255,0.06)",cursor:"pointer",color:T.blue,fontSize:13,fontWeight:600,borderLeft:"3px solid "+T.blue}}>Outreach Studio</div>
         </nav>
       </aside>

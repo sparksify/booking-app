@@ -17,13 +17,15 @@ export default function HubDrillPage(props) {
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="theme-color" content="#0D1B2E" />
-        <link rel="manifest" href="/hub.webmanifest" />
-        <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+        <link rel="manifest" href="/kanso.webmanifest" />
+        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
       </Head>
       <HubScreen {...props} />
     </>
   );
 }
+
+HubDrillPage.noShell = true;
 
 export async function getServerSideProps(context) {
   const gate = await guardDashboardPage(context, '/dashboard/hub');
@@ -41,7 +43,7 @@ export async function getServerSideProps(context) {
     );
   } catch (error) {
     console.error('hub drill', error?.code || error?.message);
-    return { redirect: { destination: '/dashboard/hub', permanent: false } };
+    return { redirect: { destination: '/dashboard/hub/classic', permanent: false } };
   }
   if (!drill) return { notFound: true };
   return {
