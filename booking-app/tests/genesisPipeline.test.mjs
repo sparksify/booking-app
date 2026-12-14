@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseOwnerNames, personParts } from '../lib/pipeline/ownerNames.mjs';
 import { candidatesFromMention, domainsAlign, emailMatchesBusiness, emailMatchesOwner, inboxKind, judgeCandidates, mapsListingText, reviewSnippets } from '../lib/pipeline/ownerGate.mjs';
 import { classifierConfirmsFranchise, franchiseOverrideReason, pageFranchiseEvidence, recordedFranchiseCheck, retryDespiteTerminal, sameFranchise } from '../lib/pipeline/franchiseGate.mjs';
@@ -598,6 +599,128 @@ test('a franchise never reaches owner discovery', async () => {
   assert.equal(out.franchises[0].evidence_kind, 'page');
   assert.equal(out.franchises[0].external_id, 'FM-000015');
   assert.equal(out.franchises[0].confidence, 'high');
+});
+
+test('an unverified franchise check is held before discovery or enrichment', async () => {
+  let discovered = 0;
+  let enriched = 0;
+  const out = await runGenesis({
+    businesses: [{ business_name: 'Unread Shop', website: 'https://unread.example', city: 'Austin', state: 'TX' }],
+  }, pipelineDeps({
+    filterOne: async biz => ({ ...biz, is_franchise: false, franchise_unverified: true, franchise_check: 'name_fallback_unsure' }),
+    discoverOne: async () => { discovered += 1; return {}; },
+    enrichOne: async () => { enriched += 1; return {}; },
+    draftIcebreaker: async () => { throw new Error('icebreaker must not run'); },
+  }));
+  assert.equal(discovered, 0);
+  assert.equal(enriched, 0);
+  const lead = out.leads[0];
+  assert.equal(lead.stage, 'filter');
+  assert.equal(lead.status, 'Needs Review');
+  assert.equal(lead.hold_reason, 'franchise_unverified');
+  assert.equal(lead.franchise_check, 'name_fallback_unsure');
+  assert.deepEqual(lead.calls, []);
+  assert.equal(lead.credits, 0);
+  assert.equal(lead.icebreaker_sent, false);
+  assert.equal(typeof lead.lookup_at, 'string');
+  assert.ok(lead.stage_log.some(entry => entry.stage === 'filter' && entry.check === 'name_fallback_unsure'));
+  assert.equal(out.franchises.length, 0);
+});
+
+let filterCheckOne;
+function loadFilterCheckOne() {
+  if (!filterCheckOne) {
+    const filterUrl = pathToFileURL(path.join(root, 'pages/api/pipeline/filter.js')).href;
+    const gateUrl = pathToFileURL(path.join(root, 'lib/pipeline/franchiseGate.mjs')).href;
+    const header = `import { getSupabaseAdmin } from '@/lib/supabase';
+import { requirePipelineAccess } from '@/lib/scout/auth';
+import { classifierConfirmsFranchise, franchiseBrandRow, pageFranchiseEvidence } from '@/lib/pipeline/franchiseGate.mjs';
+import { saveFranchiseBrand } from '@/lib/pipeline/franchiseStore.js';`;
+    registerHooks({
+      load(url, context, nextLoad) {
+        if (url !== filterUrl) return nextLoad(url, context);
+        const original = readFileSync(new URL(url), 'utf8');
+        if (!original.includes(header)) throw new Error('filter.js imports changed; the checkOne test loader needs an update');
+        const source = original.replace(header, `import { classifierConfirmsFranchise, franchiseBrandRow, pageFranchiseEvidence } from ${JSON.stringify(gateUrl)};
+const getSupabaseAdmin = () => null;
+const requirePipelineAccess = async () => null;
+const saveFranchiseBrand = async () => null;`);
+        return { format: 'module', source, shortCircuit: true };
+      },
+    });
+    filterCheckOne = import(filterUrl);
+  }
+  return filterCheckOne;
+}
+
+test('checkOne asks Haiku about the name when the site does not load', async () => {
+  const { checkOne } = await loadFilterCheckOne();
+  const filterSource = source('pages/api/pipeline/filter.js');
+  assert.match(filterSource, /model: 'claude-haiku-4-5-20251001'/);
+  assert.doesNotMatch(filterSource, /claude-sonnet-4-6/);
+  const original = globalThis.fetch;
+  const bodies = [];
+  globalThis.fetch = async (url, opts) => {
+    const target = String(url);
+    if (!target.includes('api.anthropic.com')) {
+      return { ok: false, status: 503, text: async () => '', json: async () => ({}) };
+    }
+    const body = JSON.parse(opts.body);
+    bodies.push(body);
+    const prompt = body.messages[0].content;
+    const decision = /Great Clips/.test(prompt) ? 'FRANCHISE' : 'UNSURE';
+    return {
+      ok: true,
+      json: async () => ({ content: [{ text: JSON.stringify({ decision, evidence: decision === 'FRANCHISE' ? 'Great Clips' : '' }) }] }),
+      text: async () => '',
+    };
+  };
+  try {
+    const franchise = await checkOne({
+      business_name: 'Great Clips',
+      website: 'https://www.greatclips.example/locations/austin',
+      city: 'Austin',
+      state: 'TX',
+    });
+    assert.equal(franchise.is_franchise, true);
+    assert.equal(franchise.franchise_check, 'name_fallback_detected');
+    assert.equal(franchise.franchise_unverified, undefined);
+
+    const unsure = await checkOne({
+      business_name: 'Corner Bakery Local',
+      website: 'https://cornerbakery.example',
+      city: 'Austin',
+      state: 'TX',
+    });
+    assert.equal(unsure.is_franchise, false);
+    assert.equal(unsure.franchise_unverified, true);
+    assert.equal(unsure.franchise_check, 'name_fallback_unsure');
+
+    assert.equal(bodies[0].model, 'claude-haiku-4-5-20251001');
+    assert.equal(bodies[0].max_tokens, 400);
+    assert.match(bodies[0].messages[0].content, /Great Clips/);
+    assert.match(bodies[0].messages[0].content, /Austin, TX/);
+    assert.match(bodies[0].messages[0].content, /greatclips\.example/);
+    assert.match(bodies[1].messages[0].content, /Corner Bakery Local/);
+    assert.match(bodies[1].messages[0].content, /cornerbakery\.example/);
+    assert.doesNotMatch(bodies[0].messages[0].content, /Page text/);
+
+    globalThis.fetch = async url => {
+      if (String(url).includes('api.anthropic.com')) throw new Error('network down');
+      return { ok: false, status: 503, text: async () => '', json: async () => ({}) };
+    };
+    const errored = await checkOne({
+      business_name: 'Offline Shop',
+      website: 'https://offline.example',
+      city: 'Austin',
+      state: 'TX',
+    });
+    assert.equal(errored.is_franchise, false);
+    assert.equal(errored.franchise_unverified, true);
+    assert.equal(errored.franchise_check, 'name_fallback_unsure');
+  } finally {
+    globalThis.fetch = original;
+  }
 });
 
 test('a city search still franchise-gates each business before name, finder, or verifier calls', async () => {

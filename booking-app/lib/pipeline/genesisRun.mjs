@@ -278,6 +278,20 @@ export async function runGenesis(input, deps) {
         }));
         continue;
       }
+      if (filtered.franchise_unverified && !biz.franchise_override) {
+        leads.push(await deps.store.update(claimedId, {
+          stage: 'filter',
+          status: 'Needs Review',
+          hold_reason: 'franchise_unverified',
+          franchise_check: filtered.franchise_check || null,
+          stage_log: stageLog,
+          calls: [],
+          credits: 0,
+          lookup_at: new Date().toISOString(),
+          icebreaker_sent: false,
+        }));
+        continue;
+      }
       if (biz.franchise_override) {
         stageLog = logStage(stageLog, 'franchise_override', {
           reason: biz.franchise_override,
