@@ -4,6 +4,7 @@
  * hidden per-member, and pageAccess guards block direct URL access.
  */
 export const NAV_ITEMS = [
+  { href: '/dashboard/hub',         label: 'Hub',           icon: 'dashboard', perm: 'page_dashboard' },
   { href: '/dashboard/analytics',   label: 'Dashboard',      icon: 'dashboard', perm: 'page_dashboard' },
   { href: '/dashboard/leads',       label: 'Leads',          icon: 'leads',     perm: 'page_leads' },
   { href: '/dashboard/bookings',    label: 'Meetings',       icon: 'meetings',  perm: 'page_meetings' },
@@ -25,10 +26,11 @@ const NAV_HREF_ALIASES = {
   '/dashboard/radar': ['/dashboard/genesis'],
 };
 
-/** NAV_ITEMS sorted by a stored order of hrefs (unknown items keep default order at the end). */
+/** NAV_ITEMS sorted by a stored order of hrefs. Hub stays pinned first. Unknown items keep default order at the end. */
 export function orderedNavItems(order) {
   if (!Array.isArray(order) || order.length === 0) return NAV_ITEMS;
   const rank = href => {
+    if (href === '/dashboard/hub') return -1;
     const candidates = [href, ...(NAV_HREF_ALIASES[href] || [])];
     const i = candidates.map(candidate => order.indexOf(candidate)).find(index => index !== -1);
     return i === undefined ? NAV_ITEMS.length + NAV_ITEMS.findIndex(n => n.href === href) : i;

@@ -7,6 +7,7 @@ import { visibleNav } from '@/lib/nav';
 import { guardDashboardPage } from '@/lib/pageAccess';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { readGenesisRoom } from '@/lib/pipeline/genesisRoomQuery.mjs';
+import { cleanSearch, cleanToken } from '@/lib/pipeline/radarRegistry.mjs';
 import { mergeGaps, sequencePreview, SEQUENCE_URL } from '@/lib/pipeline/genesisSequencePreview.mjs';
 import MasterRegistry from '@/components/radar/MasterRegistry';
 
@@ -287,11 +288,20 @@ function Drawer({ brand, onClose }) {
   );
 }
 
-export default function RadarDataRoom({ perms, platformLogo, navOrder, room, loadError = '', registryTotal: registryTotalProp = null }) {
+const RADAR_TABS = new Set(['brands', 'replies', 'outbound', 'excluded', 'registry']);
+
+function oneQuery(value) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export default function RadarDataRoom({
+  perms, platformLogo, navOrder, room, loadError = '', registryTotal: registryTotalProp = null,
+  initialTab = 'brands', initialStatus = '', initialQuery = '',
+}) {
   const [data, setData] = useState(room || FALLBACK);
   const [error, setError] = useState(loadError);
   const [refreshing, setRefreshing] = useState(false);
-  const [tab, setTab] = useState('brands');
+  const [tab, setTab] = useState(RADAR_TABS.has(initialTab) ? initialTab : 'brands');
   const [registryTotal, setRegistryTotal] = useState(registryTotalProp);
   const [registryUpdated, setRegistryUpdated] = useState(null);
   const [registryRefresh, setRegistryRefresh] = useState(0);
@@ -613,7 +623,7 @@ export default function RadarDataRoom({ perms, platformLogo, navOrder, room, loa
                   </footer>
                 </section>
               )}
-              <MasterRegistry active={tab === 'registry'} refreshKey={registryRefresh} onMeta={onRegistryMeta} />
+              <MasterRegistry active={tab === 'registry'} refreshKey={registryRefresh} onMeta={onRegistryMeta} initialStatus={initialStatus} initialQuery={initialQuery} />
             </div>
           </main>
         </div>
@@ -777,6 +787,7 @@ export async function getServerSideProps(context) {
   } catch (error) {
     console.error('radar registry count', error?.code || error?.message);
   }
+  const tab = oneQuery(context.query.tab);
   return {
     props: {
       perms: gate.perms,
@@ -785,6 +796,9 @@ export async function getServerSideProps(context) {
       room,
       loadError,
       registryTotal,
+      initialTab: RADAR_TABS.has(tab) ? tab : 'brands',
+      initialStatus: cleanToken(oneQuery(context.query.status)),
+      initialQuery: cleanSearch(oneQuery(context.query.q)),
     },
   };
 }
