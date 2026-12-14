@@ -203,7 +203,7 @@ test('database errors surface to the caller instead of an empty registry', async
 test('the data room reads the registry through the service-role route', () => {
   const route = source('pages/api/dashboard/radar-registry.js');
   const lib = source('lib/pipeline/radarRegistry.mjs');
-  const page = source('pages/dashboard/radar.jsx');
+  const page = source('pages/dashboard/radar/registry.jsx');
   const view = source('components/radar/MasterRegistry.jsx');
   assert.doesNotMatch(lib, /\.insert\(|\.update\(|\.delete\(|\.upsert\(/);
   assert.match(route, /getSupabaseAdmin/);

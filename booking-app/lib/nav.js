@@ -4,22 +4,33 @@
  * hidden per-member, and pageAccess guards block direct URL access.
  */
 export const NAV_ITEMS = [
-  { href: '/dashboard/hub',         label: 'Hub',           icon: 'dashboard', perm: 'page_dashboard' },
-  { href: '/dashboard/analytics',   label: 'Dashboard',      icon: 'dashboard', perm: 'page_dashboard' },
-  { href: '/dashboard/leads',       label: 'Leads',          icon: 'leads',     perm: 'page_leads' },
-  { href: '/dashboard/bookings',    label: 'Meetings',       icon: 'meetings',  perm: 'page_meetings' },
-  { href: '/dashboard/inbox',       label: 'Inbox',          icon: 'inbox',     perm: 'page_inbox' },
-  { href: '/dashboard/pipeline',    label: 'Genesis Agent', icon: 'pipeline',  perm: 'page_pipeline' },
-  { href: '/dashboard/scout',       label: 'Scout',         icon: 'pipeline',  perm: 'page_pipeline' },
-  { href: '/dashboard/genesis-pipeline', label: 'Genesis Pipeline', icon: 'pipeline', perm: 'page_pipeline' },
-  { href: '/dashboard/radar', label: 'Radar', icon: 'pipeline', perm: 'page_pipeline' },
-  { href: '/dashboard/ad-stats',    label: 'Ad Stats',       icon: 'ads',       perm: 'page_ad_stats' },
+  { href: '/dashboard/hub',         label: 'Home',          icon: 'home',      perm: 'page_dashboard', group: 'main',     hint: 'Pulse and Needs Steve' },
+  { href: '/dashboard/analytics',   label: 'Dashboard',     icon: 'dashboard', perm: 'page_dashboard', group: 'main',     hint: 'KANSO analytics' },
+  { href: '/dashboard/leads',       label: 'Leads',         icon: 'leads',     perm: 'page_leads',     group: 'main',     hint: 'Every lead and its stage' },
+  { href: '/dashboard/radar',       label: 'RADAR',         icon: 'radar',     perm: 'page_pipeline',  group: 'main',     hint: 'Pipeline, outreach, replies' },
+  { href: '/dashboard/inbox',       label: 'Inbox',         icon: 'inbox',     perm: 'page_inbox',     group: 'main',     hint: 'Messages waiting on you' },
+  { href: '/dashboard/bookings',    label: 'Meetings',      icon: 'meetings',  perm: 'page_meetings',  group: 'main',     hint: 'Upcoming and past calls' },
+  { href: '/dashboard/ad-stats',    label: 'Ad Stats',      icon: 'ads',       perm: 'page_ad_stats',  group: 'main',     hint: 'Facebook ads performance' },
+  { href: '/dashboard/business/deal-flow', label: 'Deal Flow', icon: 'business', perm: 'page_dashboard', group: 'business', hint: 'No data yet' },
+  { href: '/dashboard/business/wendbury',  label: 'WENDBURY',  icon: 'business', perm: 'page_dashboard', group: 'business', hint: 'No data yet' },
   // Hidden from the sidebar for now (pages remain reachable by direct URL):
   // { href: '/dashboard/prospects',   label: 'Prospecting', icon: 'clients', perm: 'page_prospecting' },
   // { href: '/dashboard/cq-recovery', label: 'CQ Recovery', icon: 'cq',      perm: 'page_cq' },
   // { href: '/dashboard/nurture',     label: 'Nurture',     icon: 'nurture', perm: 'page_nurture' },
-  { href: '/dashboard/settings',    label: 'Settings',       icon: 'settings',  perm: 'page_settings' },
+  { href: '/dashboard/settings',    label: 'Settings',      icon: 'settings',  perm: 'page_settings',  group: 'account',  hint: 'Team, calendars, access' },
 ];
+
+/**
+ * Pages that left the menu when Genesis Agent, Scout and Genesis Pipeline merged
+ * into RADAR. They stay reachable by direct URL, so they keep their permission.
+ */
+export const LEGACY_ROUTE_PERMS = {
+  '/dashboard/pipeline': 'page_pipeline',
+  '/dashboard/scout': 'page_pipeline',
+  '/dashboard/genesis-pipeline': 'page_pipeline',
+  '/dashboard/radar/registry': 'page_pipeline',
+  '/dashboard/hub/classic': 'page_dashboard',
+};
 
 /** Saved sidebar orders that still name the Data Room by its previous route. */
 const NAV_HREF_ALIASES = {
@@ -51,5 +62,5 @@ export function firstAllowedPath(perms) {
 
 /** The page_* permission key for a given route path. */
 export function permForPath(pathname) {
-  return NAV_ITEMS.find(i => i.href === pathname)?.perm || null;
+  return NAV_ITEMS.find(i => i.href === pathname)?.perm || LEGACY_ROUTE_PERMS[pathname] || null;
 }

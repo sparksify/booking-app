@@ -113,14 +113,14 @@ export default function HubScreen({
       <div className="main">
         <header className="top">
           <div className="topRow">
-            {drill ? <a className="iconBtn" href="/dashboard/hub">Back</a> : (
+            {drill ? <a className="iconBtn" href="/dashboard/hub/classic">Back</a> : (
               <button type="button" className="iconBtn menuBtn" aria-expanded={menu} onClick={() => setMenu(true)}>Menu</button>
             )}
             <div className="titles">
               <h1>{drill ? drill.business.name : 'Hub'}</h1>
               <p>{drill ? `${drill.metric.label} · ${drill.business.connected ? drill.total.toLocaleString('en-US') : 'not connected'}` : dayLabel(generatedAt)}</p>
             </div>
-            <a className="iconBtn" href={drill ? drillHref(drill.business.key, drill.metric.key, drill.page) : '/dashboard/hub'}>Refresh</a>
+            <a className="iconBtn" href={drill ? drillHref(drill.business.key, drill.metric.key, drill.page) : '/dashboard/hub/classic'}>Refresh</a>
           </div>
           {!drill && openItems.length > 0 ? <a className="jump" href="#needs">{openItems.length} need you</a> : null}
         </header>

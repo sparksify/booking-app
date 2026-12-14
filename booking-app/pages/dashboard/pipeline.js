@@ -925,14 +925,14 @@ export default function PipelinePage({ perms = {}, platformLogo = null, navOrder
 
   return (
     <>
-      <Head><title>Genesis Agent — KANSO</title></Head>
+      <Head><title>RADAR Pipeline — KANSO</title></Head>
       <style>{`@keyframes spin{to{transform:rotate(360deg)}}*{box-sizing:border-box}`}</style>
       <div style={s.page}>
         <aside style={s.sidebar}>
           <div style={s.sideLogoWrap}><div style={s.sideLogoRow}><BrandLogo logo={platformLogo} /></div></div>
           <nav style={s.sideNav}>
             {visibleNav(perms, navOrder).map(({ href, label, icon }) => {
-              const active = href === '/dashboard/pipeline';
+              const active = href === '/dashboard/radar';
               return (
                 <Link key={label} href={href} style={{ ...s.sideNavItem, ...(active ? s.sideNavItemActive : {}) }}>
                   <span style={{ color: active ? '#0057FF' : '#9CA3AF', display: 'flex', alignItems: 'center' }}><SideIcon name={icon} /></span>
@@ -947,7 +947,7 @@ export default function PipelinePage({ perms = {}, platformLogo = null, navOrder
         <div style={s.mainCol}>
           <div style={s.topBar}>
             <div>
-              <div style={s.topTitle}>Genesis Agent</div>
+              <div style={s.topTitle}>RADAR · Pipeline runs</div>
               <div style={s.topDate}>Scout → Filter → Discover → Enrich → Outreach</div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

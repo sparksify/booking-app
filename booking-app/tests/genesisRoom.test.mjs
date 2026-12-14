@@ -190,7 +190,7 @@ test('a missing table or a missing sort column does not fail the room', async ()
 
 test('the data room route is read-only and the page is not the hard-coded demo', () => {
   const api = source('pages/api/dashboard/genesis-room.js');
-  const page = source('pages/dashboard/radar.jsx');
+  const page = source('pages/dashboard/radar/registry.jsx');
   const redirect = source('pages/dashboard/genesis.jsx');
   const nav = source('lib/nav.js');
   const query = source('lib/pipeline/genesisRoomQuery.mjs');
@@ -200,10 +200,10 @@ test('the data room route is read-only and the page is not the hard-coded demo',
   assert.doesNotMatch(api, /server\.smartlead\.ai|SMARTLEAD_API_KEY|pushGenesisToSmartlead|\.insert\(|\.update\(|\.delete\(/);
   assert.doesNotMatch(query, /server\.smartlead\.ai|SMARTLEAD_API_KEY|\.insert\(|\.update\(|\.delete\(/);
   assert.match(query, /select\('\*'\)/);
-  assert.match(page, /guardDashboardPage\(context, '\/dashboard\/radar'\)/);
+  assert.match(page, /guardDashboardPage\(context, '\/dashboard\/radar\/registry'\)/);
   assert.match(page, /\/api\/dashboard\/genesis-room/);
-  assert.match(page, /<title>Radar — KANSO<\/title>/);
-  assert.match(page, /<h1>Radar<\/h1>/);
+  assert.match(page, /<title>RADAR Registry — KANSO<\/title>/);
+  assert.match(page, /<h1>RADAR Registry<\/h1>/);
   assert.match(page, /Radar, intake, and history/);
   assert.doesNotMatch(page, /Franchise Genesis|Genesis Data Room/);
   assert.match(page, /white-paper sequence is retired/);
@@ -213,7 +213,7 @@ test('the data room route is read-only and the page is not the hard-coded demo',
   assert.match(page, /Excluded franchises/);
   assert.doesNotMatch(page, /Twisted Fork|Kitchen Table Reno|twistedfork915/);
   assert.match(redirect, /destination: `\/dashboard\/radar\$\{search\}`/);
-  assert.match(nav, /href: '\/dashboard\/radar', label: 'Radar'/);
+  assert.match(nav, /href: '\/dashboard\/radar',\s+label: 'RADAR'/);
   assert.doesNotMatch(nav, /Genesis Data Room/);
   assert.match(nav, /'\/dashboard\/radar': \['\/dashboard\/genesis'\]/);
 });

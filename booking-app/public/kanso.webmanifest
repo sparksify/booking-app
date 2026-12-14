@@ -1,0 +1,22 @@
+{
+  "id": "/dashboard/",
+  "name": "KANSO",
+  "short_name": "KANSO",
+  "description": "KANSO on your phone: Home, Leads, RADAR, Inbox and Meetings",
+  "start_url": "/dashboard/hub",
+  "scope": "/dashboard/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0D1B2E",
+  "theme_color": "#0D1B2E",
+  "icons": [
+    { "src": "/icons/kanso-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/kanso-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/kanso-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "RADAR", "url": "/dashboard/radar", "icons": [{ "src": "/icons/kanso-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Leads", "url": "/dashboard/leads", "icons": [{ "src": "/icons/kanso-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Inbox", "url": "/dashboard/inbox", "icons": [{ "src": "/icons/kanso-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ]
+}
