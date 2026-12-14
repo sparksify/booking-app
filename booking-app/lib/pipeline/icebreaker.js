@@ -1,3 +1,7 @@
+import { resolveOpener } from './opener.mjs';
+
+const OPENER_MODEL = 'claude-haiku-4-5-20251001';
+
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
 
 // Voice for the Genesis draft. The sending system is not called from this file.
@@ -119,23 +123,17 @@ ${HARD_RULES}`,
   return JSON.parse(clean);
 }
 
-/** Draft copy only. This function never hands the draft to a sending provider. */
-export async function draftIcebreaker(biz, { dryRun = false, styleInstructions = DEFAULT_STYLE_INSTRUCTIONS } = {}) {
-  if (dryRun) {
-    const first = getFirstName(biz.email_owner || biz.owner_name);
-    return {
-      email1: {
-        subject: `a note on ${biz.business_name || 'the business'}`.toLowerCase(),
-        body: `${first ? `${first},\n\n` : ''}This draft was generated without calling a model. It has not been sent.\n\nWant me to send it over?`,
-      },
-      email2: {
-        subject: 'the research',
-        body: 'Following up on the draft.\n\nHappy to send you a copy — want it?',
-      },
-      sent: false,
-    };
-  }
-  if (!ANTHROPIC_API_KEY) return { sent: false, error: 'Missing ANTHROPIC_API_KEY' };
-  const sequence = await draftSequence(biz, styleInstructions);
-  return { ...sequence, sent: false };
+/**
+ * RADAR opener for the lead. A quote already on the lead is reused and the
+ * model is not called. Otherwise one line is extracted with Haiku from review
+ * text and the website excerpt. This does not write the retired white-paper emails.
+ * The draft is never handed to a sending provider.
+ */
+export async function draftIcebreaker(biz, options = {}) {
+  const opener = await resolveOpener(biz, {
+    ...options,
+    model: options.model || OPENER_MODEL,
+    apiKey: options.apiKey ?? ANTHROPIC_API_KEY,
+  });
+  return { ...(opener || {}), sent: false };
 }

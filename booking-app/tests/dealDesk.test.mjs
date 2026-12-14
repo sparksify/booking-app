@@ -32,11 +32,13 @@ test('business-day defaults skip weekends in configured timezone', () => {
 
 test('gap helper avoids meetings and allocated follow-ups', () => {
   const tz = 'America/Chicago';
-  const day = parseWallClock('2026-09-21T08:00', tz);
-  const meetings = [{ slot_start: parseWallClock('2026-09-21T09:00', tz), slot_end: parseWallClock('2026-09-21T09:30', tz) }];
-  const followups = [{ due_at: parseWallClock('2026-09-21T09:30', tz) }];
+  // The helper only suggests slots after now, so the fixture day has to stay in the future.
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000));
+  const day = parseWallClock(`${date}T08:00`, tz);
+  const meetings = [{ slot_start: parseWallClock(`${date}T09:00`, tz), slot_end: parseWallClock(`${date}T09:30`, tz) }];
+  const followups = [{ due_at: parseWallClock(`${date}T09:30`, tz) }];
   const gaps = suggestFollowupGaps({ day, meetings, followups, workStart: 9, workEnd: 11, timeZone: tz });
-  assert.equal(wallClockValue(gaps[0], tz), '2026-09-21T09:45');
+  assert.equal(wallClockValue(gaps[0], tz), `${date}T09:45`);
   assert.equal(gaps.length, 3);
 });
 

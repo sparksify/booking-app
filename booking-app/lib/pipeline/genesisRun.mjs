@@ -2,6 +2,7 @@ import { brandKey, domainOf, parseOwnerNames, personParts } from './ownerNames.m
 import { enrichLead, leadStatusForContact, sumCredits } from './genesisEnrich.mjs';
 import { paidFinderAllowed } from './ownerGate.mjs';
 import { franchiseBrandRow, franchiseOverrideReason, recordedFranchiseCheck, retryDespiteTerminal } from './franchiseGate.mjs';
+import { leadOpenerPatch, presentOpener } from './opener.mjs';
 
 const RETRYABLE = new Set(['Error', 'Pending', 'Enriching']);
 
@@ -64,7 +65,22 @@ export function normalizeBusiness(raw, defaults = {}) {
     source: defaults.source || 'manual',
     dry_run: !!defaults.dry_run,
     franchise_override: franchiseOverrideReason(raw.franchise_override ?? raw.franchiseOverride),
+    ...(typeof raw.review_text === 'string' || typeof raw.reviews_text === 'string'
+      ? { review_text: typeof raw.review_text === 'string' ? raw.review_text : raw.reviews_text }
+      : {}),
+    ...presentOpener(raw),
   };
+}
+
+async function withRegistryOpener(biz, deps) {
+  if (biz.opener_quote || !biz.domain || typeof deps.readRegistryOpener !== 'function') return biz;
+  try {
+    const found = await deps.readRegistryOpener(biz.domain);
+    if (!found?.opener_quote) return biz;
+    return { ...biz, ...presentOpener(found) };
+  } catch {
+    return biz;
+  }
 }
 
 export function sameLead(a, b) {
@@ -240,12 +256,12 @@ export async function runGenesis(input, deps) {
   for (let index = 0; index < businesses.length; index++) {
     let claimedId = null;
     try {
-      const biz = normalizeBusiness(businesses[index], {
+      const biz = await withRegistryOpener(normalizeBusiness(businesses[index], {
         city: parsed.city,
         industry: parsed.industry,
         source: parsed.source,
         dry_run: dryRun,
-      });
+      }), deps);
       const claimed = await deps.store.claim(biz);
       if (claimed.duplicate) {
         leads.push({ ...claimed.row, deduped: true });
@@ -275,6 +291,7 @@ export async function runGenesis(input, deps) {
           credits: 0,
           lookup_at: new Date().toISOString(),
           icebreaker_sent: false,
+          ...presentOpener(biz),
         }));
         continue;
       }
@@ -355,23 +372,30 @@ export async function runGenesis(input, deps) {
       const keepEmail = status === 'Enriched' || status === 'Accepted Freemail' || status === 'Accepted Catch-all';
 
       let icebreaker = null;
+      let openerDraft = null;
       if (status === 'Needs Founder') {
         stageLog = logStage(stageLog, 'icebreaker_skipped');
       } else try {
         const draft = await deps.draftIcebreaker({
+          ...biz,
           ...enriched,
           owner_name: ownerName,
           email_owner: enriched.email_owner || ownerName,
           signal: discovered.signal || biz.signal,
           website_excerpt: discovered.website_excerpt || biz.website_excerpt,
+          review_text: discovered.review_text || biz.review_text || null,
+          review_platform: discovered.review_platform || biz.review_platform || null,
           website: discovered.website || biz.website,
         });
+        openerDraft = draft;
         if (draft?.sent === true) throw new Error('Icebreaker drafts must not be sent');
         if (draft?.email1 || draft?.email2) {
           icebreaker = { email1: draft.email1 || null, email2: draft.email2 || null, sent: false };
-          if (!dryRun) calls = calls.concat([{ finder: 'anthropic_icebreaker', credits: 1 }]);
         }
-        stageLog = logStage(stageLog, 'icebreaker_done', { drafted: !!icebreaker });
+        if (!dryRun && (draft?.email1 || draft?.email2 || draft?.used_model)) {
+          calls = calls.concat([{ finder: 'anthropic_icebreaker', credits: 1 }]);
+        }
+        stageLog = logStage(stageLog, 'icebreaker_done', { drafted: !!icebreaker || !!draft?.opener_quote, reused: draft?.skipped_model === true });
       } catch (error) {
         stageLog = logStage(stageLog, 'icebreaker_error', { message: error.message });
       }
@@ -403,6 +427,7 @@ export async function runGenesis(input, deps) {
         source_agent: biz.source_agent || null,
         icebreaker,
         icebreaker_sent: false,
+        ...leadOpenerPatch(openerDraft, biz),
         calls,
         credits: sumCredits(calls),
         stage_log: stageLog,

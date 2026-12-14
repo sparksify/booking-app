@@ -8,6 +8,7 @@ import { createGenesisStore } from '@/lib/pipeline/genesisStore';
 import { dryRunDependencies, runGenesis } from '@/lib/pipeline/genesisRun.mjs';
 import { uuidOrNull } from '@/lib/pipeline/ownerNames.mjs';
 import { logFranchiseOverride, saveFranchiseBrand } from '@/lib/pipeline/franchiseStore';
+import { readRegistryOpenerByDomain } from '@/lib/pipeline/radarRegistry.mjs';
 
 function liveDependencies(db) {
   return {
@@ -18,6 +19,7 @@ function liveDependencies(db) {
     discoverOne,
     enrichOne,
     draftIcebreaker: biz => draftIcebreaker(biz, { dryRun: false }),
+    readRegistryOpener: domain => readRegistryOpenerByDomain(db, domain),
     recordFranchise: row => saveFranchiseBrand(db, row),
     recordOverride: row => logFranchiseOverride(db, row),
   };

@@ -139,6 +139,40 @@ test('the push plan blocks franchises and already-sent domains, and does not cal
   assert.equal(blocked.results[0].reason, 'franchise');
 });
 
+test('the Smartlead payload keeps name, company, city, and state and adds the opener line', () => {
+  const quote = 'Best coffee in Austin, please never change a thing';
+  const lead = {
+    id: 'work',
+    ...owner,
+    business_name: 'Example Coffee',
+    domain: 'cafe.example',
+    email: 'jamie@cafe.example',
+    inbox_type: 'personal',
+    verification: 'ok',
+    city: 'Austin',
+    state: 'TX',
+    opener_type: 'b',
+    opener_quote: quote,
+    opener_url: 'https://maps.example/cafe',
+    opener_platform: 'Google',
+  };
+  const plan = planSmartleadBatch({
+    leads: [lead],
+    campaign: resolveGenesisCampaignId({ GENESIS_SMARTLEAD_CAMPAIGN_ID: '2811' }),
+    live: false,
+  });
+  const payload = plan.results[0].smartlead;
+  assert.equal(payload.first_name, 'Jamie');
+  assert.equal(payload.last_name, 'Morgan');
+  assert.equal(payload.company_name, 'Example Coffee');
+  assert.equal(payload.custom_fields.city, 'Austin');
+  assert.equal(payload.custom_fields.state, 'TX');
+  assert.equal(payload.custom_fields.opener_type, 'b');
+  assert.equal(payload.custom_fields.opener_quote, quote);
+  assert.equal(payload.custom_fields.opener_url, 'https://maps.example/cafe');
+  assert.equal(payload.custom_fields.opener_line, `Saw a review on Google where a customer said "${quote}".`);
+});
+
 test('dry-run and unconfigured live mode make no Smartlead request', async () => {
   const lead = { id: 'work', ...owner, business_name: 'Example Coffee', domain: 'cafe.example', email: 'jamie@cafe.example', inbox_type: 'personal', verification: 'ok', city: 'Austin', state: 'TX' };
   const db = fakeDb({ genesis_leads: [lead], pipeline_prospects: [], franchise_brands: [] });

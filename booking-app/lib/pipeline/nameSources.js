@@ -1,5 +1,5 @@
 import { searchWeb } from '@/lib/scout/search';
-import { candidatesFromMention, mapsListingText } from '@/lib/pipeline/ownerGate.mjs';
+import { candidatesFromMention, mapsListingText, reviewSnippets } from '@/lib/pipeline/ownerGate.mjs';
 
 function overviewText(aiOverview) {
   if (!aiOverview?.text_blocks) return '';
@@ -91,6 +91,8 @@ export async function mapsPlaceOwner(biz) {
   let business_phone = biz.phone || null;
   let text = biz.description || '';
   let url = null;
+  let review_text = null;
+  let review_url = null;
   if (process.env.SERP_API_KEY && (biz.place_id || (!text && biz.business_name))) {
     const params = new URLSearchParams({
       engine: 'google_maps',
@@ -109,11 +111,23 @@ export async function mapsPlaceOwner(biz) {
       business_phone = place.phone || business_phone;
       url = place.website || place.link || (biz.place_id ? `https://maps.google.com/?q=place_id:${biz.place_id}` : null);
       text = mapsListingText(place, data.user_reviews);
+      const snippets = reviewSnippets(place.user_reviews) || reviewSnippets(data.user_reviews) || reviewSnippets(place.reviews);
+      if (snippets) {
+        review_text = snippets;
+        review_url = place.reviews_link || url;
+      }
     }
   }
   const parsed = await askHaiku(biz.business_name, biz.city, text);
   if (parsed) calls.push({ finder: 'claude_haiku_maps', stage: 'name', credits: 1 });
-  return { business_phone, calls, candidates: mentioned(parsed, 'maps', url) };
+  return {
+    business_phone,
+    calls,
+    candidates: mentioned(parsed, 'maps', url),
+    review_text,
+    review_url,
+    review_platform: review_text ? 'Google' : null,
+  };
 }
 
 export async function pressOwner(biz) {

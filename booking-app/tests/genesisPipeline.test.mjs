@@ -749,6 +749,56 @@ test('finder_override spends finders when the supplied first and last name were 
   assert.equal(out.leads[0].email, 'jamie@quiet.example');
 });
 
+test('a supplied opener is stored and a registry opener is read by domain only when the lead has none', async () => {
+  let lookups = 0;
+  const supplied = await runGenesis({
+    businesses: [{
+      business_name: 'Example Coffee',
+      website: 'https://cafe.example',
+      city: 'Austin',
+      opener_type: 'a',
+      opener_quote: 'Please open a shop in Dallas',
+      opener_url: 'https://cafe.example/reviews',
+      opener_platform: 'Google',
+      opener_verified: true,
+      opener_captured_by: 'donna',
+    }],
+  }, pipelineDeps({
+    readRegistryOpener: async () => { lookups += 1; throw new Error('registry must not be read when the lead already has a quote'); },
+    draftIcebreaker: async biz => {
+      assert.equal(biz.opener_quote, 'Please open a shop in Dallas');
+      return { email1: { subject: 'a note', body: 'Draft only.' }, email2: { subject: 'follow up', body: 'Still a draft.' }, sent: false };
+    },
+  }));
+  assert.equal(lookups, 0);
+  assert.equal(supplied.leads[0].opener_quote, 'Please open a shop in Dallas');
+  assert.equal(supplied.leads[0].opener_type, 'a');
+  assert.equal(supplied.leads[0].opener_verified, true);
+  assert.equal(supplied.leads[0].opener_captured_by, 'donna');
+  assert.equal(supplied.leads[0].icebreaker.email1.body, 'Draft only.');
+
+  const fromRegistry = await runGenesis({
+    businesses: [{ business_name: 'Quiet Shop', website: 'https://quiet.example', city: 'Austin' }],
+  }, pipelineDeps({
+    readRegistryOpener: async domain => {
+      lookups += 1;
+      assert.equal(domain, 'quiet.example');
+      return {
+        opener_type: 'c',
+        opener_quote: 'Now baking out of two Austin kitchens',
+        opener_url: 'https://quiet.example/about',
+        opener_platform: null,
+        opener_verified: true,
+        opener_captured_by: 'trace',
+      };
+    },
+  }));
+  assert.equal(lookups, 1);
+  assert.equal(fromRegistry.leads[0].opener_quote, 'Now baking out of two Austin kitchens');
+  assert.equal(fromRegistry.leads[0].opener_type, 'c');
+  assert.equal(fromRegistry.leads[0].opener_captured_by, 'trace');
+});
+
 test('low confidence stays Needs Founder and skips finders and the icebreaker', async () => {
   let enriched = 0;
   let drafted = 0;

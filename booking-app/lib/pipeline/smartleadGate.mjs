@@ -3,6 +3,7 @@ import { brandKey } from './ownerNames.mjs';
 import { sameFranchise } from './franchiseGate.mjs';
 import { sameLead } from './genesisRun.mjs';
 import { approvedSequencePreview } from './franchiseSequence.mjs';
+import { openerLine } from './opener.mjs';
 
 const FRANCHISE_CHECKS = new Set(['keyword_match', 'sibling_page_match', 'claude_detected', 'franchise']);
 const RETRYABLE_LEAD = new Set(['Error', 'Pending', 'Enriching']);
@@ -82,6 +83,10 @@ export function smartleadLead(lead) {
     custom_fields: {
       city: lead.city || '',
       state: lead.state || '',
+      opener_type: lead.opener_type || '',
+      opener_quote: lead.opener_quote || '',
+      opener_url: lead.opener_url || '',
+      opener_line: openerLine(lead),
     },
   };
 }
