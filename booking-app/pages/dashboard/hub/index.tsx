@@ -22,7 +22,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async context => {
   if ('redirect' in gate) return gate as { redirect: { destination: string; permanent: boolean } };
   context.res.setHeader('Cache-Control', 'private, no-store');
   const home = await getDataSource().getHome();
-  const snapshot = (gate.perms as Record<string, boolean>).page_costs === false ? { ...home, costs: null } : home;
+  const snapshot = (gate.perms as Record<string, boolean>).page_executive === true ? home : { ...home, executive: null };
   return {
     props: {
       snapshot,

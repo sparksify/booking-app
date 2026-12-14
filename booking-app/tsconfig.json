@@ -25,7 +25,15 @@
     "components/app/**/*",
     "pages/dashboard/hub/index.tsx",
     "pages/dashboard/radar/index.tsx",
-    "pages/dashboard/costs/**/*"
+    "pages/dashboard/costs/**/*",
+    "lib/screenPage.ts",
+    "pages/dashboard/revenue.tsx",
+    "pages/dashboard/recovery.tsx",
+    "pages/dashboard/experiments.tsx",
+    "pages/dashboard/workforce.tsx",
+    "pages/dashboard/projects.tsx",
+    "pages/dashboard/watchdog.tsx",
+    "pages/dashboard/ideas.tsx"
   ],
   "exclude": ["node_modules"]
 }

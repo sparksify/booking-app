@@ -5,7 +5,7 @@ import AppScreen from '@/components/shell/AppScreen';
 import Icon from '@/components/shell/icons';
 import type { RadarSnapshot, PipelineStageKey, ReplyTone } from '@/lib/data/types';
 import { formatAgo, formatCount } from './format';
-import { Empty, Pill, Section } from './ui';
+import { Empty, ExampleNote, Pill, Section } from './ui';
 
 export type RadarTab = 'pipeline' | 'outreach' | 'replies';
 
@@ -60,7 +60,7 @@ export default function RadarScreen({ snapshot, initialTab, perms, navOrder, pla
 
   return (
     <AppScreen title="RADAR" subtitle="Franchise-prospect outreach" activeHref="/dashboard/radar" perms={perms} navOrder={navOrder} platformLogo={platformLogo}>
-      <div className="kx-demo-note" role="note">Sample data. Live numbers are not connected to this screen yet.</div>
+      <ExampleNote>Live numbers are not connected to this screen yet.</ExampleNote>
 
       <div className="kx-seg-wrap">
         <div className="kx-seg" role="tablist" aria-label="RADAR views">

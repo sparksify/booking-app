@@ -1,120 +1,23 @@
 // @ts-check
 /**
- * Synthetic data for the Home, RADAR and business screens. Every company,
+ * Synthetic data for the Command Center, RADAR and every executive screen. Every company,
  * person and number here is invented; nothing is read from or written to a
  * database. Dates are built from `now`, so the screens always look current.
  */
 
 /** @typedef {import('./types').KansoDataSource} KansoDataSource */
-/** @typedef {import('./types').NeedItem} NeedItem */
-/** @typedef {import('./types').BusinessPulse} BusinessPulse */
 /** @typedef {import('./types').PipelineStageKey} PipelineStageKey */
-/** @typedef {import('./types').Project} Project */
 /** @typedef {import('./types').CostTeam} CostTeam */
 /** @typedef {import('./types').CostsSnapshot} CostsSnapshot */
 
 import { splitFromItems } from './costMath.mjs';
+import { seedExperiments, seedHome, seedIdeas, seedProjects, seedRecovery, seedRevenue, seedWatchdog, seedWorkforce } from './mockExecutive.mjs';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
 
 /** @param {Date} now @param {number} msAgo */
 const ago = (now, msAgo) => new Date(now.getTime() - msAgo).toISOString();
-/** @param {Date} now @param {number} msAhead */
-const ahead = (now, msAhead) => new Date(now.getTime() + msAhead).toISOString();
-
-/** @param {Date} now @returns {NeedItem[]} */
-function seedNeeds(now) {
-  return [
-    {
-      id: 'need-1',
-      business: 'radar',
-      title: 'Approve tomorrow’s outreach batch',
-      detail: '22 sample prospects are drafted and waiting. Nothing sends until you approve.',
-      status: 'open',
-      createdAt: ago(now, 3 * HOUR),
-      dueAt: ahead(now, 5 * HOUR),
-      href: '/dashboard/radar?tab=outreach',
-    },
-    {
-      id: 'need-2',
-      business: 'radar',
-      title: 'Sample Burger Co. wants a call',
-      detail: 'Reply from a sample founder asking for times this week.',
-      status: 'open',
-      createdAt: ago(now, 50 * MINUTE),
-      dueAt: null,
-      href: '/dashboard/radar?tab=replies',
-    },
-    {
-      id: 'need-3',
-      business: 'kanso',
-      title: '3 sample leads need a reschedule',
-      detail: 'No-shows from yesterday are sitting in the reschedule bucket.',
-      status: 'open',
-      createdAt: ago(now, 20 * HOUR),
-      dueAt: null,
-      href: '/dashboard/leads',
-    },
-    {
-      id: 'need-4',
-      business: 'radar',
-      title: 'One sending inbox looks unhealthy',
-      detail: 'Sample inbox 3 of 4 shows a rising bounce rate. Pause or keep it.',
-      status: 'open',
-      createdAt: ago(now, 7 * HOUR),
-      dueAt: ahead(now, 2 * DAY),
-      href: '/dashboard/radar?tab=outreach',
-    },
-    {
-      id: 'need-5',
-      business: 'kanso',
-      title: 'Confirm this week’s ad budget',
-      detail: 'Sample budget is unchanged from last week.',
-      status: 'done',
-      createdAt: ago(now, 2 * DAY),
-      dueAt: null,
-      href: '/dashboard/ad-stats',
-    },
-  ];
-}
-
-/** @param {Date} now @returns {BusinessPulse[]} */
-function seedBusinesses(now) {
-  return [
-    {
-      key: 'radar',
-      name: 'RADAR',
-      line: 'Franchise-prospect outreach',
-      href: '/dashboard/radar',
-      connected: true,
-      reason: '',
-      health: { status: 'green', reason: 'Sending on schedule', updatedAt: ago(now, 12 * MINUTE) },
-      metrics: [
-        { key: 'new_today', label: 'New today', value: 14 },
-        { key: 'new_week', label: 'This week', value: 63 },
-        { key: 'outreach', label: 'Outreach sent', value: 148 },
-        { key: 'replies', label: 'Replies', value: 9 },
-      ],
-    },
-    {
-      key: 'kanso',
-      name: 'KANSO',
-      line: 'Franchise sales revenue recovery',
-      href: '/dashboard/analytics',
-      connected: true,
-      reason: '',
-      health: { status: 'yellow', reason: '3 meetings need a reschedule', updatedAt: ago(now, 40 * MINUTE) },
-      metrics: [
-        { key: 'new_today', label: 'New leads', value: 6 },
-        { key: 'booked', label: 'Booked', value: 3 },
-        { key: 'showed', label: 'Showed', value: 2 },
-        { key: 'cq_out', label: 'CQ outstanding', value: 11 },
-      ],
-    },
-  ];
-}
 
 /** @type {Array<[PipelineStageKey, string, number]>} */
 const STAGES = [
@@ -178,15 +81,6 @@ function seedRadar(now) {
     })),
   };
 }
-
-/** Mirrors the Project Board columns. @type {Project[]} */
-const PROJECTS = [
-  { id: 'proj-1', name: 'KANSO mobile redesign', owner: 'Joe', status: 'In progress', eta: 'Dec 14 ~9:15 PM', latestUpdate: 'Menu, Home and RADAR built. Projects and Costs being added.', blocker: '', link: '/dashboard/hub' },
-  { id: 'proj-2', name: 'Digital Product Discovery Engine', owner: 'Scout', status: 'In progress', eta: 'Dec 16 5 PM', latestUpdate: 'Sample: first batch of candidate products under review.', blocker: '', link: null },
-  { id: 'proj-3', name: 'Revenue Lab FBA finder', owner: 'Joe', status: 'Not started', eta: null, latestUpdate: 'Sample: queued behind the discovery engine.', blocker: '', link: null },
-  { id: 'proj-4', name: 'KANSO Gmail extraction engine', owner: 'Joe', status: 'Not started', eta: 'v0 Dec 17', latestUpdate: 'Sample: scoping the first version.', blocker: '', link: null },
-  { id: 'proj-5', name: 'Shadow RADAR department', owner: 'Joe', status: 'In progress', eta: null, latestUpdate: 'Sample: running alongside the live RADAR.', blocker: '', link: '/dashboard/radar' },
-];
 
 /** Each team's spend is derived from its line items, so the totals always add up. @type {Array<Omit<CostTeam, 'weekSpend' | 'mtdSpend'>>} */
 const COST_TEAMS = [
@@ -276,13 +170,7 @@ export const mockSource = {
   name: 'mock',
 
   async getHome(now = new Date()) {
-    return {
-      generatedAt: now.toISOString(),
-      businesses: seedBusinesses(now),
-      needs: seedNeeds(now),
-      projects: PROJECTS,
-      costs: seedCosts(now),
-    };
+    return seedHome(now);
   },
 
   async getRadar(now = new Date()) {
@@ -295,5 +183,33 @@ export const mockSource = {
 
   async getCostTeam(key, now = new Date()) {
     return seedCosts(now).teams.find(team => team.key === key) || null;
+  },
+
+  async getProjects(now = new Date()) {
+    return seedProjects(now);
+  },
+
+  async getRevenue(now = new Date()) {
+    return seedRevenue(now);
+  },
+
+  async getExperiments(now = new Date()) {
+    return seedExperiments(now);
+  },
+
+  async getWorkforce(now = new Date()) {
+    return seedWorkforce(now);
+  },
+
+  async getWatchdog(now = new Date()) {
+    return seedWatchdog(now);
+  },
+
+  async getIdeas(now = new Date()) {
+    return seedIdeas(now);
+  },
+
+  async getRecovery(now = new Date()) {
+    return seedRecovery(now);
   },
 };

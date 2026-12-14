@@ -4,6 +4,7 @@ import { useSession, signOut } from 'next-auth/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { visibleNav } from '@/lib/nav';
 import Icon from './icons';
+import QuickCapture from './QuickCapture';
 
 type NavItem = ReturnType<typeof visibleNav>[number];
 
@@ -15,7 +16,11 @@ interface Props {
 }
 
 const GROUPS: Array<{ key: string; label: string }> = [
-  { key: 'main', label: '' },
+  { key: 'command', label: '' },
+  { key: 'money', label: 'Money' },
+  { key: 'businesses', label: 'Businesses' },
+  { key: 'comms', label: 'Communication & Marketing' },
+  { key: 'team', label: 'Run the team' },
   { key: 'account', label: '' },
 ];
 
@@ -166,7 +171,7 @@ export default function MobileShell({ perms, navOrder, platformLogo, largeTitle 
 
         <nav className="kx-menu-scroll" aria-label="Sections">
           {GROUPS.map(group => {
-            const rows = items.filter(item => (item.group || 'main') === group.key);
+            const rows = items.filter(item => item.group === group.key);
             if (rows.length === 0) return null;
             return (
               <section key={group.key} className="kx-menu-group">
@@ -215,6 +220,7 @@ export default function MobileShell({ perms, navOrder, platformLogo, largeTitle 
           </button>
         </div>
       </div>
+      <QuickCapture />
     </>
   );
 }

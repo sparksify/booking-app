@@ -4,19 +4,26 @@
  * hidden per-member, and pageAccess guards block direct URL access.
  */
 export const NAV_ITEMS = [
-  { href: '/dashboard/hub',         label: 'Home',          icon: 'home',      perm: 'page_dashboard', group: 'main',     hint: 'Pulse and Needs Steve' },
-  { href: '/dashboard/analytics',   label: 'Dashboard',     icon: 'dashboard', perm: 'page_dashboard', group: 'main',     hint: 'KANSO analytics' },
-  { href: '/dashboard/leads',       label: 'Leads',         icon: 'leads',     perm: 'page_leads',     group: 'main',     hint: 'Every lead and its stage' },
-  { href: '/dashboard/radar',       label: 'RADAR',         icon: 'radar',     perm: 'page_pipeline',  group: 'main',     hint: 'Pipeline, outreach, replies' },
-  { href: '/dashboard/inbox',       label: 'Inbox',         icon: 'inbox',     perm: 'page_inbox',     group: 'main',     hint: 'Messages waiting on you' },
-  { href: '/dashboard/bookings',    label: 'Meetings',      icon: 'meetings',  perm: 'page_meetings',  group: 'main',     hint: 'Upcoming and past calls' },
-  { href: '/dashboard/ad-stats',    label: 'Ad Stats',      icon: 'ads',       perm: 'page_ad_stats',  group: 'main',     hint: 'Facebook ads performance' },
-  { href: '/dashboard/costs',     label: 'Costs',         icon: 'costs',     perm: 'page_costs',     group: 'main',     hint: 'Spend and cost per output' },
+  { href: '/dashboard/hub',         label: 'Command Center', icon: 'home',        perm: 'page_dashboard', group: 'command',    hint: 'Decisions, Big Three, briefing' },
+  { href: '/dashboard/revenue',     label: 'Revenue',        icon: 'revenue',     perm: 'page_executive', group: 'money',      hint: 'Commissions, wires, 30/60/90 days' },
+  { href: '/dashboard/analytics',   label: 'Dashboard',      icon: 'dashboard',   perm: 'page_dashboard', group: 'businesses', hint: 'KANSO analytics' },
+  { href: '/dashboard/leads',       label: 'KANSO Leads',    icon: 'leads',       perm: 'page_leads',     group: 'businesses', hint: 'Every lead and its stage' },
+  { href: '/dashboard/recovery',    label: 'KANSO Revenue Recovery', icon: 'recovery', perm: 'page_dashboard', group: 'businesses', hint: 'No-shows, quiet candidates, CQ' },
+  { href: '/dashboard/radar',       label: 'RADAR',          icon: 'radar',       perm: 'page_pipeline',  group: 'businesses', hint: 'Pipeline, outreach, replies' },
+  { href: '/dashboard/experiments', label: 'Business Experiments', icon: 'experiments', perm: 'page_executive', group: 'businesses', hint: 'Budget, criteria, scale or kill' },
+  { href: '/dashboard/inbox',       label: 'Inbox',          icon: 'inbox',       perm: 'page_inbox',     group: 'comms',      hint: 'Messages waiting on you' },
+  { href: '/dashboard/bookings',    label: 'Meetings',       icon: 'meetings',    perm: 'page_meetings',  group: 'comms',      hint: 'Calendar: upcoming and past calls' },
+  { href: '/dashboard/ad-stats',    label: 'Marketing & Ad Stats', icon: 'ads',   perm: 'page_ad_stats',  group: 'comms',      hint: 'Facebook ads performance' },
+  { href: '/dashboard/workforce',   label: 'AI Workforce',   icon: 'workforce',   perm: 'page_executive', group: 'team',       hint: 'Scorecard for every AI employee' },
+  { href: '/dashboard/projects',    label: 'Projects',       icon: 'projects',    perm: 'page_executive', group: 'team',       hint: 'Status, owner, ETA, blockers' },
+  { href: '/dashboard/watchdog',    label: 'Opportunity Watchdog', icon: 'watchdog', perm: 'page_executive', group: 'team',      hint: 'What is slipping' },
+  { href: '/dashboard/ideas',       label: 'Idea Vault',     icon: 'ideas',       perm: 'page_executive', group: 'team',       hint: 'Parked ideas and videos' },
+  { href: '/dashboard/costs',       label: 'Operating Costs', icon: 'costs',      perm: 'page_costs',     group: 'team',       hint: 'Spend and cost per output' },
   // Hidden from the sidebar for now (pages remain reachable by direct URL):
   // { href: '/dashboard/prospects',   label: 'Prospecting', icon: 'clients', perm: 'page_prospecting' },
   // { href: '/dashboard/cq-recovery', label: 'CQ Recovery', icon: 'cq',      perm: 'page_cq' },
   // { href: '/dashboard/nurture',     label: 'Nurture',     icon: 'nurture', perm: 'page_nurture' },
-  { href: '/dashboard/settings',    label: 'Settings',      icon: 'settings',  perm: 'page_settings',  group: 'account',  hint: 'Team, calendars, access' },
+  { href: '/dashboard/settings',    label: 'Settings',       icon: 'settings',    perm: 'page_settings',  group: 'account',    hint: 'Team, calendars, access' },
 ];
 
 /**

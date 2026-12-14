@@ -3,7 +3,7 @@ import { costPer, totalSpend } from '@/lib/data/costMath.mjs';
 import type { CostCategory, CostTeam } from '@/lib/data/types';
 import { CATEGORY_LABEL, SplitBar, Trend, headlineFor } from './costUi';
 import { formatCount, formatMoney } from './format';
-import { Section } from './ui';
+import { ExampleNote, Section } from './ui';
 
 interface Props {
   team: CostTeam;
@@ -25,12 +25,12 @@ export default function CostTeamScreen({ team, monthLabel, perms, navOrder, plat
       title={team.name}
       subtitle={team.line}
       activeHref="/dashboard/costs"
-      back={{ href: '/dashboard/costs', label: 'Costs' }}
+      back={{ href: '/dashboard/costs', label: 'Operating Costs' }}
       perms={perms}
       navOrder={navOrder}
       platformLogo={platformLogo}
     >
-      <div className="kx-demo-note" role="note">Sample data. Live costs are not connected to this screen yet.</div>
+      <ExampleNote>Live costs are not connected to this screen yet.</ExampleNote>
 
       <div className="kx-two">
         <div className="kx-card">

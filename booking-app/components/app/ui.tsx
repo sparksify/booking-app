@@ -30,3 +30,22 @@ export function healthLabel(status: HealthStatus): string {
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="kx-empty">{children}</p>;
 }
+
+export interface ShellProps {
+  perms?: Record<string, boolean> | null;
+  navOrder?: string[] | null;
+  platformLogo?: string | null;
+}
+
+export function ExampleNote({ children = 'Live numbers are not connected to this screen yet.' }: { children?: ReactNode }) {
+  return <div className="kx-demo-note" role="note">Example data. {children}</div>;
+}
+
+export function Progress({ value, label }: { value: number; label: string }) {
+  const pct = Math.max(0, Math.min(1, value)) * 100;
+  return (
+    <div className="kx-bar-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
+      <div className="kx-bar-fill" style={{ width: `${pct}%` }} />
+    </div>
+  );
+}

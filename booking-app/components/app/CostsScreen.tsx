@@ -5,7 +5,7 @@ import { totalSpend } from '@/lib/data/costMath.mjs';
 import type { CostsSnapshot, CostSplit } from '@/lib/data/types';
 import { SplitBar, Trend, headlineFor, slugFor } from './costUi';
 import { formatMoney } from './format';
-import { Section } from './ui';
+import { ExampleNote, Section } from './ui';
 
 interface Props {
   snapshot: CostsSnapshot;
@@ -23,8 +23,8 @@ export default function CostsScreen({ snapshot, perms, navOrder, platformLogo }:
   const mtd = sumSplits(snapshot.teams.map(team => team.mtdSpend));
 
   return (
-    <AppScreen title="Costs" subtitle={`${snapshot.monthLabel} to date`} activeHref="/dashboard/costs" perms={perms} navOrder={navOrder} platformLogo={platformLogo}>
-      <div className="kx-demo-note" role="note">Sample data. Live costs are not connected to this screen yet.</div>
+    <AppScreen title="Operating Costs" subtitle={`${snapshot.monthLabel} to date`} activeHref="/dashboard/costs" perms={perms} navOrder={navOrder} platformLogo={platformLogo}>
+      <ExampleNote>Live costs are not connected to this screen yet.</ExampleNote>
 
       <div className="kx-two">
         <div className="kx-card">
