@@ -25,7 +25,8 @@
     "components/app/**/*",
     "pages/dashboard/hub/index.tsx",
     "pages/dashboard/radar/index.tsx",
-    "pages/dashboard/business/[key].tsx"
+    "pages/dashboard/business/[key].tsx",
+    "pages/dashboard/costs/**/*"
   ],
   "exclude": ["node_modules"]
 }

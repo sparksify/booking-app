@@ -21,7 +21,8 @@ export const getServerSideProps: GetServerSideProps<Props> = async context => {
   const gate = await guardDashboardPage(context, '/dashboard/hub');
   if ('redirect' in gate) return gate as { redirect: { destination: string; permanent: boolean } };
   context.res.setHeader('Cache-Control', 'private, no-store');
-  const snapshot = await getDataSource().getHome();
+  const home = await getDataSource().getHome();
+  const snapshot = (gate.perms as Record<string, boolean>).page_costs === false ? { ...home, costs: null } : home;
   return {
     props: {
       snapshot,

@@ -2,8 +2,12 @@ import Link from 'next/link';
 import { useState } from 'react';
 import AppScreen from '@/components/shell/AppScreen';
 import Icon from '@/components/shell/icons';
-import type { BusinessPulse, HomeSnapshot, NeedItem } from '@/lib/data/types';
+import { totalSpend } from '@/lib/data/costMath.mjs';
+import type { BusinessPulse, HomeSnapshot, NeedItem, Project, ProjectStatus } from '@/lib/data/types';
 import { formatAgo, formatCount, formatDate, formatDay } from './format';
+import { sumSplits } from './CostsScreen';
+import { SplitBar } from './costUi';
+import { formatMoney } from './format';
 import { Empty, HealthDot, Pill, Section, healthLabel } from './ui';
 
 interface Props {
@@ -13,7 +17,7 @@ interface Props {
   platformLogo?: string | null;
 }
 
-const BUSINESS_NAMES: Record<string, string> = { radar: 'RADAR', kanso: 'KANSO', deal_flow: 'Deal Flow', wendbury: 'WENDBURY' };
+const BUSINESS_NAMES: Record<string, string> = { radar: 'RADAR', kanso: 'KANSO', deal_flow: 'Deal Flow' };
 
 function metric(business: BusinessPulse | undefined, key: string): number {
   return business?.metrics.find(item => item.key === key)?.value ?? 0;
@@ -27,6 +31,8 @@ export default function HomeScreen({ snapshot, perms, navOrder, platformLogo }: 
   const done = needs.filter(item => item.status === 'done');
   const radar = snapshot.businesses.find(item => item.key === 'radar');
   const kanso = snapshot.businesses.find(item => item.key === 'kanso');
+  const weekSpend = sumSplits((snapshot.costs?.teams || []).map(team => team.weekSpend));
+  const mtdSpend = sumSplits((snapshot.costs?.teams || []).map(team => team.mtdSpend));
 
   function mark(id: string, status: 'open' | 'done') {
     setNeeds(current => current.map(item => (item.id === id ? { ...item, status } : item)));
@@ -76,6 +82,30 @@ export default function HomeScreen({ snapshot, perms, navOrder, platformLogo }: 
         </Section>
       </div>
 
+      <Section title="Projects" count={snapshot.projects.filter(project => project.status !== 'Done').length}>
+        <ul className="kx-list kx-card">
+          {snapshot.projects.map(project => (
+            <ProjectRow key={project.id} project={project} />
+          ))}
+        </ul>
+      </Section>
+
+      {snapshot.costs ? (
+        <Section title="Costs">
+          <Link href="/dashboard/costs" className="kx-card kx-business">
+            <div className="kx-business-head">
+              <div>
+                <p className="kx-eyebrow">This week, all teams</p>
+                <p className="kx-big">{formatMoney(totalSpend(weekSpend))}</p>
+              </div>
+              <Icon name="chevron" size={18} className="kx-muted-icon" />
+            </div>
+            <SplitBar split={weekSpend} legend={false} />
+            <p className="kx-meta">{snapshot.costs.monthLabel} to date: {formatMoney(totalSpend(mtdSpend))}. Tap for each team.</p>
+          </Link>
+        </Section>
+      ) : null}
+
       <Section title="Businesses">
         <ul className="kx-stack">
           {snapshot.businesses.map(business => (
@@ -90,6 +120,34 @@ export default function HomeScreen({ snapshot, perms, navOrder, platformLogo }: 
         Looking for the live numbers? <Link href="/dashboard/hub/classic">Open the classic Hub</Link>.
       </p>
     </AppScreen>
+  );
+}
+
+const STATUS_TONE: Record<ProjectStatus, 'neutral' | 'accent' | 'bad' | 'warn' | 'good'> = {
+  'Not started': 'neutral',
+  'In progress': 'accent',
+  Blocked: 'bad',
+  'In review': 'warn',
+  Done: 'good',
+};
+
+function ProjectRow({ project }: { project: Project }) {
+  const body = (
+    <>
+      <span className="kx-list-text kx-project">
+        <strong>{project.name}</strong>
+        <small>
+          {project.eta ? `ETA ${project.eta}` : 'No ETA'}
+          {project.blocker ? ` · Blocker: ${project.blocker}` : ''}
+        </small>
+      </span>
+      <Pill tone={STATUS_TONE[project.status]}>{project.status}</Pill>
+    </>
+  );
+  return (
+    <li>
+      {project.link ? <Link href={project.link} className="kx-list-row kx-list-link">{body}</Link> : <div className="kx-list-row">{body}</div>}
+    </li>
   );
 }
 

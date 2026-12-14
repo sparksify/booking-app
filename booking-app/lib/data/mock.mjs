@@ -9,6 +9,11 @@
 /** @typedef {import('./types').NeedItem} NeedItem */
 /** @typedef {import('./types').BusinessPulse} BusinessPulse */
 /** @typedef {import('./types').PipelineStageKey} PipelineStageKey */
+/** @typedef {import('./types').Project} Project */
+/** @typedef {import('./types').CostTeam} CostTeam */
+/** @typedef {import('./types').CostsSnapshot} CostsSnapshot */
+
+import { splitFromItems } from './costMath.mjs';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -118,16 +123,6 @@ function seedBusinesses(now) {
       health: { status: 'unset', reason: '', updatedAt: null },
       metrics: [],
     },
-    {
-      key: 'wendbury',
-      name: 'WENDBURY',
-      line: 'E-commerce',
-      href: '/dashboard/business/wendbury',
-      connected: false,
-      reason: 'No data yet',
-      health: { status: 'unset', reason: '', updatedAt: null },
-      metrics: [],
-    },
   ];
 }
 
@@ -194,6 +189,114 @@ function seedRadar(now) {
   };
 }
 
+/** Mirrors the Project Board columns. @type {Project[]} */
+const PROJECTS = [
+  { id: 'proj-1', name: 'KANSO mobile redesign', owner: 'Joe', status: 'In progress', eta: 'Dec 14 ~9:15 PM', latestUpdate: 'Menu, Home and RADAR built. Projects and Costs being added.', blocker: '', link: '/dashboard/hub' },
+  { id: 'proj-2', name: 'Digital Product Discovery Engine', owner: 'Scout', status: 'In progress', eta: 'Dec 16 5 PM', latestUpdate: 'Sample: first batch of candidate products under review.', blocker: '', link: null },
+  { id: 'proj-3', name: 'Revenue Lab FBA finder', owner: 'Joe', status: 'Not started', eta: null, latestUpdate: 'Sample: queued behind the discovery engine.', blocker: '', link: null },
+  { id: 'proj-4', name: 'KANSO Gmail extraction engine', owner: 'Joe', status: 'Not started', eta: 'v0 Dec 17', latestUpdate: 'Sample: scoping the first version.', blocker: '', link: null },
+  { id: 'proj-5', name: 'Shadow RADAR department', owner: 'Joe', status: 'In progress', eta: null, latestUpdate: 'Sample: running alongside the live RADAR.', blocker: '', link: '/dashboard/radar' },
+];
+
+/** Each team's spend is derived from its line items, so the totals always add up. @type {Array<Omit<CostTeam, 'weekSpend' | 'mtdSpend'>>} */
+const COST_TEAMS = [
+  {
+    key: 'radar',
+    name: 'RADAR',
+    line: 'Franchise-prospect outreach',
+    lineItems: [
+      { id: 'radar-1', label: 'AI model usage', category: 'ai', week: 38.4, mtd: 112.1 },
+      { id: 'radar-2', label: 'Sending inboxes', category: 'tools', week: 44, mtd: 132 },
+      { id: 'radar-3', label: 'Outreach platform', category: 'tools', week: 17, mtd: 51 },
+      { id: 'radar-4', label: 'Email finder credits', category: 'data', week: 52.5, mtd: 150.8 },
+      { id: 'radar-5', label: 'Verification credits', category: 'data', week: 32, mtd: 96 },
+    ],
+    outputs: [
+      { key: 'sendable_leads', unit: 'sendable lead', label: 'Sendable leads', week: 96, mtd: 298 },
+      { key: 'replies', unit: 'reply', label: 'Replies', week: 9, mtd: 31 },
+      { key: 'booked_calls', unit: 'booked call', label: 'Booked calls', week: 2, mtd: 5 },
+    ],
+    primaryOutput: 'sendable_leads',
+    previousWeekSpend: 171,
+    previousWeekPrimaryOutput: 78,
+  },
+  {
+    key: 'kanso',
+    name: 'KANSO Revenue Recovery',
+    line: 'Franchise sales revenue recovery and the app',
+    lineItems: [
+      { id: 'kanso-1', label: 'AI model usage', category: 'ai', week: 22.1, mtd: 70.3 },
+      { id: 'kanso-2', label: 'Booking and CRM subscriptions', category: 'tools', week: 118, mtd: 236 },
+      { id: 'kanso-3', label: 'Lead data credits', category: 'data', week: 6.5, mtd: 19 },
+    ],
+    outputs: [
+      { key: 'replies', unit: 'reply', label: 'Replies', week: 14, mtd: 52 },
+      { key: 'booked_calls', unit: 'booked call', label: 'Booked calls', week: 3, mtd: 9 },
+    ],
+    primaryOutput: 'booked_calls',
+    previousWeekSpend: 140,
+    previousWeekPrimaryOutput: 2,
+  },
+  {
+    key: 'deal_flow',
+    name: 'FDF (Deal Flow)',
+    line: 'Franchise deal flow',
+    lineItems: [
+      { id: 'fdf-1', label: 'AI model usage', category: 'ai', week: 4.2, mtd: 9.8 },
+      { id: 'fdf-2', label: 'Software subscriptions', category: 'tools', week: 12, mtd: 24 },
+    ],
+    outputs: [
+      { key: 'replies', unit: 'reply', label: 'Replies', week: 0, mtd: 0 },
+      { key: 'booked_calls', unit: 'booked call', label: 'Booked calls', week: 0, mtd: 0 },
+    ],
+    primaryOutput: 'booked_calls',
+    previousWeekSpend: 14,
+    previousWeekPrimaryOutput: 0,
+  },
+  {
+    key: 'joe_team',
+    name: 'Joe’s team',
+    line: 'Revenue Lab, Discovery Engine, shadow RADAR',
+    lineItems: [
+      { id: 'joe-1', label: 'Revenue Lab · AI usage', category: 'ai', week: 18, mtd: 41 },
+      { id: 'joe-2', label: 'Discovery Engine · AI usage', category: 'ai', week: 15.5, mtd: 36 },
+      { id: 'joe-3', label: 'Shadow RADAR · AI usage', category: 'ai', week: 7.5, mtd: 19 },
+      { id: 'joe-4', label: 'Browser and scraping tools', category: 'tools', week: 9, mtd: 27 },
+      { id: 'joe-5', label: 'Marketplace data credits', category: 'data', week: 14.3, mtd: 31.2 },
+    ],
+    outputs: [{ key: 'products_validated', unit: 'product validated', label: 'Products validated', week: 3, mtd: 7 }],
+    primaryOutput: 'products_validated',
+    previousWeekSpend: 58,
+    previousWeekPrimaryOutput: 2,
+  },
+  {
+    key: 'personal_admin',
+    name: 'Personal / Admin',
+    line: 'Assistants and software not tied to one team',
+    lineItems: [
+      { id: 'admin-1', label: 'AI assistant usage', category: 'ai', week: 8, mtd: 21 },
+      { id: 'admin-2', label: 'Software subscriptions', category: 'tools', week: 34, mtd: 68 },
+    ],
+    outputs: [],
+    primaryOutput: null,
+    previousWeekSpend: 41,
+    previousWeekPrimaryOutput: 0,
+  },
+];
+
+/** @param {Date} now @returns {CostsSnapshot} */
+function seedCosts(now) {
+  return {
+    generatedAt: now.toISOString(),
+    monthLabel: new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: 'long', year: 'numeric' }).format(now),
+    teams: COST_TEAMS.map(team => ({
+      ...team,
+      weekSpend: splitFromItems(team.lineItems, 'week'),
+      mtdSpend: splitFromItems(team.lineItems, 'mtd'),
+    })),
+  };
+}
+
 /** @type {KansoDataSource} */
 export const mockSource = {
   name: 'mock',
@@ -203,11 +306,21 @@ export const mockSource = {
       generatedAt: now.toISOString(),
       businesses: seedBusinesses(now),
       needs: seedNeeds(now),
+      projects: PROJECTS,
+      costs: seedCosts(now),
     };
   },
 
   async getRadar(now = new Date()) {
     return seedRadar(now);
+  },
+
+  async getCosts(now = new Date()) {
+    return seedCosts(now);
+  },
+
+  async getCostTeam(key, now = new Date()) {
+    return seedCosts(now).teams.find(team => team.key === key) || null;
   },
 
   async getBusiness(key, now = new Date()) {

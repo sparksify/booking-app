@@ -39,10 +39,74 @@ export interface NeedItem {
   href: string | null;
 }
 
+export type ProjectStatus = 'Not started' | 'In progress' | 'Blocked' | 'In review' | 'Done';
+
+/** One row of the Project Board. ETA and blocker are free text, as on the board. */
+export interface Project {
+  id: string;
+  name: string;
+  owner: string;
+  status: ProjectStatus;
+  eta: string | null;
+  latestUpdate: string;
+  /** Empty string when nothing is blocking. */
+  blocker: string;
+  link: string | null;
+}
+
 export interface HomeSnapshot {
   generatedAt: string;
   businesses: BusinessPulse[];
   needs: NeedItem[];
+  projects: Project[];
+  /** Null when the viewer may not see costs. */
+  costs: CostsSnapshot | null;
+}
+
+export type CostCategory = 'ai' | 'tools' | 'data';
+
+/** Dollars per category. */
+export type CostSplit = Record<CostCategory, number>;
+
+export interface CostLineItem {
+  id: string;
+  label: string;
+  category: CostCategory;
+  week: number;
+  mtd: number;
+}
+
+export interface CostOutput {
+  key: string;
+  label: string;
+  /** Singular noun for "cost per ...", e.g. "booked call". */
+  unit: string;
+  week: number;
+  mtd: number;
+}
+
+export type TrendDirection = 'up' | 'down' | 'flat';
+
+export interface CostTeam {
+  key: string;
+  name: string;
+  line: string;
+  weekSpend: CostSplit;
+  mtdSpend: CostSplit;
+  lineItems: CostLineItem[];
+  outputs: CostOutput[];
+  /** Key of the output used for the headline cost per output; null when the team has none. */
+  primaryOutput: string | null;
+  /** Total spend last week, for the trend. */
+  previousWeekSpend: number;
+  /** Primary output last week, for the trend. */
+  previousWeekPrimaryOutput: number;
+}
+
+export interface CostsSnapshot {
+  generatedAt: string;
+  monthLabel: string;
+  teams: CostTeam[];
 }
 
 export type PipelineStageKey =
@@ -105,5 +169,7 @@ export interface KansoDataSource {
   readonly name: string;
   getHome(now?: Date): Promise<HomeSnapshot>;
   getRadar(now?: Date): Promise<RadarSnapshot>;
+  getCosts(now?: Date): Promise<CostsSnapshot>;
+  getCostTeam(key: string, now?: Date): Promise<CostTeam | null>;
   getBusiness(key: string, now?: Date): Promise<BusinessPulse | null>;
 }

@@ -18,6 +18,10 @@ export function formatAgo(iso: string, from: string): string {
   return `${Math.round(hours / 24)}d ago`;
 }
 
+export function formatMoney(value: number): string {
+  return `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
 export function formatCount(value: number): string {
   return value.toLocaleString('en-US');
 }

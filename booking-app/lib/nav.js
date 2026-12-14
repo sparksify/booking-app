@@ -11,8 +11,8 @@ export const NAV_ITEMS = [
   { href: '/dashboard/inbox',       label: 'Inbox',         icon: 'inbox',     perm: 'page_inbox',     group: 'main',     hint: 'Messages waiting on you' },
   { href: '/dashboard/bookings',    label: 'Meetings',      icon: 'meetings',  perm: 'page_meetings',  group: 'main',     hint: 'Upcoming and past calls' },
   { href: '/dashboard/ad-stats',    label: 'Ad Stats',      icon: 'ads',       perm: 'page_ad_stats',  group: 'main',     hint: 'Facebook ads performance' },
+  { href: '/dashboard/costs',     label: 'Costs',         icon: 'costs',     perm: 'page_costs',     group: 'main',     hint: 'Spend and cost per output' },
   { href: '/dashboard/business/deal-flow', label: 'Deal Flow', icon: 'business', perm: 'page_dashboard', group: 'business', hint: 'No data yet' },
-  { href: '/dashboard/business/wendbury',  label: 'WENDBURY',  icon: 'business', perm: 'page_dashboard', group: 'business', hint: 'No data yet' },
   // Hidden from the sidebar for now (pages remain reachable by direct URL):
   // { href: '/dashboard/prospects',   label: 'Prospecting', icon: 'clients', perm: 'page_prospecting' },
   // { href: '/dashboard/cq-recovery', label: 'CQ Recovery', icon: 'cq',      perm: 'page_cq' },
