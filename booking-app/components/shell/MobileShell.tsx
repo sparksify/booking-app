@@ -16,7 +16,6 @@ interface Props {
 
 const GROUPS: Array<{ key: string; label: string }> = [
   { key: 'main', label: '' },
-  { key: 'business', label: 'Other businesses' },
   { key: 'account', label: '' },
 ];
 

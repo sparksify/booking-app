@@ -113,16 +113,6 @@ function seedBusinesses(now) {
         { key: 'cq_out', label: 'CQ outstanding', value: 11 },
       ],
     },
-    {
-      key: 'deal_flow',
-      name: 'Deal Flow',
-      line: 'Franchise deal flow',
-      href: '/dashboard/business/deal-flow',
-      connected: false,
-      reason: 'No data yet',
-      health: { status: 'unset', reason: '', updatedAt: null },
-      metrics: [],
-    },
   ];
 }
 
@@ -238,22 +228,6 @@ const COST_TEAMS = [
     previousWeekPrimaryOutput: 2,
   },
   {
-    key: 'deal_flow',
-    name: 'FDF (Deal Flow)',
-    line: 'Franchise deal flow',
-    lineItems: [
-      { id: 'fdf-1', label: 'AI model usage', category: 'ai', week: 4.2, mtd: 9.8 },
-      { id: 'fdf-2', label: 'Software subscriptions', category: 'tools', week: 12, mtd: 24 },
-    ],
-    outputs: [
-      { key: 'replies', unit: 'reply', label: 'Replies', week: 0, mtd: 0 },
-      { key: 'booked_calls', unit: 'booked call', label: 'Booked calls', week: 0, mtd: 0 },
-    ],
-    primaryOutput: 'booked_calls',
-    previousWeekSpend: 14,
-    previousWeekPrimaryOutput: 0,
-  },
-  {
     key: 'joe_team',
     name: 'Joe’s team',
     line: 'Revenue Lab, Discovery Engine, shadow RADAR',
@@ -321,9 +295,5 @@ export const mockSource = {
 
   async getCostTeam(key, now = new Date()) {
     return seedCosts(now).teams.find(team => team.key === key) || null;
-  },
-
-  async getBusiness(key, now = new Date()) {
-    return seedBusinesses(now).find(business => business.key === key) || null;
   },
 };

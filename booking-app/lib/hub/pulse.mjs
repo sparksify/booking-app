@@ -7,8 +7,7 @@
  * it is not counted.
  *
  * KANSO reads the kanso schema. An empty candidate table is "not connected":
- * there is nothing to count yet. Franchise Deal Flow has no tables; its
- * loader stays disconnected until a loader is added below.
+ * there is nothing to count yet.
  *
  * Windows are America/Chicago calendar days. "This week" starts Monday.
  */
@@ -19,7 +18,6 @@ import { registryLabel } from '../pipeline/radarRegistry.mjs';
 export const BUSINESS_DEFS = [
   { key: 'radar', name: 'RADAR', line: 'Franchise-prospect outreach' },
   { key: 'kanso', name: 'KANSO', line: 'Franchise sales revenue recovery' },
-  { key: 'deal_flow', name: 'Franchise Deal Flow', line: 'Deal flow' },
 ];
 
 export const METRICS = [
@@ -499,14 +497,9 @@ export async function loadKanso(db, now = new Date()) {
   }, now);
 }
 
-export async function loadDisconnected() {
-  return disconnectedPulse();
-}
-
 const LOADERS = {
   radar: loadRadar,
   kanso: loadKanso,
-  deal_flow: loadDisconnected,
 };
 
 export function publicBusiness(business, pulse) {

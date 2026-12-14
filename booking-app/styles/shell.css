@@ -428,10 +428,6 @@ a.kx-summary-item:active { background: var(--kx-fill); }
 .kx-score { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 15px; font-weight: 700; color: var(--kx-accent); background: var(--kx-accent-soft); font-variant-numeric: tabular-nums; }
 .kx-card.kx-list { padding: 4px 0; }
 
-.kx-blank { text-align: center; padding: 36px 24px; }
-.kx-blank-icon { width: 64px; height: 64px; border-radius: 20px; background: var(--kx-fill); display: inline-grid; place-items: center; color: var(--kx-ink-2); margin-bottom: 14px; }
-.kx-blank h2 { margin: 0 0 8px; font-size: 22px; letter-spacing: -.02em; }
-.kx-blank p { margin: 0 auto; max-width: 32ch; font-size: 17px; line-height: 1.45; color: var(--kx-ink-2); }
 
 
 /* ── Projects and Costs ─────────────────────────────────────────────────── */

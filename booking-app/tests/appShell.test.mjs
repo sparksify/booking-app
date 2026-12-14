@@ -7,7 +7,7 @@ import { LEGACY_ROUTE_PERMS, NAV_ITEMS, permForPath, visibleNav } from '../lib/n
 
 test('menu lists every section the phone redesign promises, in order', () => {
   const labels = visibleNav({}).map(item => item.label);
-  assert.deepEqual(labels, ['Home', 'Dashboard', 'Leads', 'RADAR', 'Inbox', 'Meetings', 'Ad Stats', 'Costs', 'Deal Flow', 'Settings']);
+  assert.deepEqual(labels, ['Home', 'Dashboard', 'Leads', 'RADAR', 'Inbox', 'Meetings', 'Ad Stats', 'Costs', 'Settings']);
 });
 
 test('no menu label still says Genesis, Scout or Radar in old casing', () => {
@@ -16,7 +16,7 @@ test('no menu label still says Genesis, Scout or Radar in old casing', () => {
 
 test('every menu item has a group and an icon', () => {
   for (const item of NAV_ITEMS) {
-    assert.ok(['main', 'business', 'account'].includes(item.group), item.href);
+    assert.ok(['main', 'account'].includes(item.group), item.href);
     assert.ok(item.icon, item.href);
   }
 });
@@ -45,17 +45,13 @@ test('unknown data source names fail loudly', () => {
   assert.throws(() => getDataSource('supabase'), /Unknown KANSO_DATA_SOURCE/);
 });
 
-test('mock home has needs, a connected RADAR and businesses with no data yet', async () => {
+test('mock home has needs and connected RADAR and KANSO pulses', async () => {
   const home = await getDataSource('mock').getHome(new Date('2026-12-14T18:00:00Z'));
   assert.ok(home.needs.some(item => item.status === 'open'));
   assert.ok(home.needs.some(item => item.status === 'done'));
   const byKey = Object.fromEntries(home.businesses.map(item => [item.key, item]));
   assert.equal(byKey.radar.connected, true);
-  for (const key of ['deal_flow']) {
-    assert.equal(byKey[key].connected, false);
-    assert.equal(byKey[key].reason, 'No data yet');
-    assert.equal(byKey[key].metrics.length, 0);
-  }
+  assert.deepEqual(home.businesses.map(item => item.key), ['radar', 'kanso']);
 });
 
 test('mock RADAR covers pipeline, outreach and replies with a funnel that only narrows', async () => {
@@ -74,12 +70,12 @@ test('mock data carries no email addresses, phone numbers or URLs', async () => 
   assert.doesNotMatch(blob, /https?:\/\//);
 });
 
-test('WENDBURY is gone from the app, the menu and the mock data', async () => {
+test('WENDBURY and Franchise Deal Flow are gone from the app, the menu and the mock data', async () => {
   const source = getDataSource('mock');
   const blob = JSON.stringify([await source.getHome(), await source.getCosts(), NAV_ITEMS]);
-  assert.doesNotMatch(blob, /wendbury|e-commerce/i);
-  assert.equal(await source.getBusiness('wendbury'), null);
+  assert.doesNotMatch(blob, /wendbury|e-commerce|deal.?flow|\bfdf\b/i);
   assert.equal(await source.getCostTeam('wendbury'), null);
+  assert.equal(await source.getCostTeam('deal_flow'), null);
 });
 
 test('mock projects mirror the Project Board columns and statuses', async () => {
@@ -109,9 +105,9 @@ test('cost math: splits, per-output cost and trend', () => {
   assert.equal(trendBetween(5, 0).direction, 'flat');
 });
 
-test('mock costs cover the six agreed teams with totals that add up to their line items', async () => {
+test('mock costs cover the four agreed teams with totals that add up to their line items', async () => {
   const { teams } = await getDataSource('mock').getCosts();
-  assert.deepEqual(teams.map(team => team.key), ['radar', 'kanso', 'deal_flow', 'joe_team', 'personal_admin']);
+  assert.deepEqual(teams.map(team => team.key), ['radar', 'kanso', 'joe_team', 'personal_admin']);
   for (const team of teams) {
     const items = team.lineItems;
     const week = items.reduce((sum, item) => sum + item.week, 0);
@@ -131,7 +127,6 @@ test('team headline uses cost per output when there is one, spend when there is 
   assert.equal(radar.trend.direction, 'down');
   assert.equal(teamHeadline(byKey.personal_admin).output, null);
   assert.equal(teamHeadline(byKey.personal_admin).basis, 'spend');
-  assert.equal(teamHeadline(byKey.deal_flow).weekCost, null);
 });
 
 test('Costs is admin-only by default and hidden from members who lack it', () => {

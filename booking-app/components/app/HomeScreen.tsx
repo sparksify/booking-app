@@ -17,7 +17,7 @@ interface Props {
   platformLogo?: string | null;
 }
 
-const BUSINESS_NAMES: Record<string, string> = { radar: 'RADAR', kanso: 'KANSO', deal_flow: 'Deal Flow' };
+const BUSINESS_NAMES: Record<string, string> = { radar: 'RADAR', kanso: 'KANSO' };
 
 function metric(business: BusinessPulse | undefined, key: string): number {
   return business?.metrics.find(item => item.key === key)?.value ?? 0;

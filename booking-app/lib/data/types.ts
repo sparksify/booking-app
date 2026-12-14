@@ -171,5 +171,4 @@ export interface KansoDataSource {
   getRadar(now?: Date): Promise<RadarSnapshot>;
   getCosts(now?: Date): Promise<CostsSnapshot>;
   getCostTeam(key: string, now?: Date): Promise<CostTeam | null>;
-  getBusiness(key: string, now?: Date): Promise<BusinessPulse | null>;
 }
