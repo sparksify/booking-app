@@ -83,7 +83,7 @@ async function claudeFranchiseCheck(businessName, html) {
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-6',
+        model: 'claude-haiku-4-5-20251001',
         max_tokens: 400,
         messages: [{
           role: 'user',
@@ -111,6 +111,82 @@ Return ONLY JSON:
   } catch (e) { return { franchise: false, evidence: null }; }
 }
 
+function websiteDomain(biz) {
+  if (biz.domain) return String(biz.domain).replace(/^www\./i, '');
+  try { return new URL(biz.website).hostname.replace(/^www\./i, ''); }
+  catch { return ''; }
+}
+
+function parseNameDecision(modelText) {
+  const raw = String(modelText || '').trim().replace(/```json|```/gi, '').trim();
+  let decision = raw.toUpperCase();
+  let evidence = '';
+  try {
+    const parsed = JSON.parse(raw);
+    decision = String(parsed.decision || '').trim().toUpperCase();
+    evidence = String(parsed.evidence || '');
+  } catch { /* one-word answers have no quote */ }
+  return { decision, evidence };
+}
+
+// The page never loaded. Haiku sees only the name, city/state when present, and the domain.
+async function claudeNameFranchiseCheck(biz) {
+  const domain = websiteDomain(biz);
+  const place = [biz.city, biz.state].filter(Boolean).join(', ');
+  const lines = [
+    `Business: ${biz.business_name || ''}`,
+    place ? `Location: ${place}` : null,
+    domain ? `Domain: ${domain}` : null,
+  ].filter(Boolean).join('\n');
+  const unverified = { ...biz, is_franchise: false, franchise_check: 'name_fallback_unsure', franchise_unverified: true };
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': process.env.ANTHROPIC_API_KEY,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify({
+        model: 'claude-haiku-4-5-20251001',
+        max_tokens: 400,
+        messages: [{
+          role: 'user',
+          content: `The website could not be read. Using only the business name, location, and website domain, decide whether this is a franchise location, a franchisor, or a national or regional chain.
+
+Answer FRANCHISE, INDEPENDENT, or UNSURE.
+- FRANCHISE: a franchise location, a franchisor, or a national or regional chain
+- INDEPENDENT: an independent local business
+- UNSURE: the name and domain are not enough to tell
+
+${lines}
+
+Return ONLY JSON:
+{"decision":"FRANCHISE or INDEPENDENT or UNSURE","evidence":"the name or domain fact you used, or empty"}`,
+        }],
+      }),
+    });
+    if (!r.ok) return unverified;
+    const d = await r.json();
+    const parsed = parseNameDecision(d.content?.[0]?.text || '');
+    if (parsed.decision === 'FRANCHISE') {
+      return {
+        ...biz,
+        is_franchise: true,
+        franchise_check: 'name_fallback_detected',
+        franchise_evidence_kind: 'classifier',
+        franchise_evidence_url: biz.website,
+        franchise_evidence_detail: parsed.evidence || null,
+        franchise_confidence: 'low',
+      };
+    }
+    if (parsed.decision === 'INDEPENDENT') {
+      return { ...biz, is_franchise: false, franchise_check: 'name_fallback_clear' };
+    }
+    return unverified;
+  } catch (e) { return unverified; }
+}
+
 export async function checkOne(biz) {
   const { business_name, website } = biz;
 
@@ -119,9 +195,7 @@ export async function checkOne(biz) {
   }
 
   const html = await fetchWebsite(website);
-  if (!html) {
-    return { ...biz, is_franchise: false, franchise_check: 'fetch_failed' };
-  }
+  if (!html) return claudeNameFranchiseCheck(biz);
 
   const pageEvidence = quickFranchiseCheck(html);
   if (pageEvidence) {
