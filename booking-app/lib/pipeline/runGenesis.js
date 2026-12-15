@@ -66,11 +66,16 @@ async function mirrorProspects(db, out) {
   out.prospects = saved || [];
 }
 
-export async function executeGenesis(input, db) {
+export async function executeGenesis(input, db, options = {}) {
   const dry = input?.dry_run === true || input?.dryRun === true;
   if (dry) return runGenesis({ ...input, dry_run: true }, dryRunDependencies());
   const storeDb = db || getSupabaseAdmin();
-  const out = await runGenesis(input, liveDependencies(storeDb));
+  const deps = liveDependencies(storeDb);
+  if (typeof options.beforePaidCall === 'function') {
+    const enrich = deps.enrichOne;
+    deps.enrichOne = biz => enrich(biz, { beforePaidCall: options.beforePaidCall });
+  }
+  const out = await runGenesis(input, deps);
   try {
     await mirrorProspects(storeDb, out);
   } catch (error) {

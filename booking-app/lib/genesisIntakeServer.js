@@ -36,6 +36,26 @@ export async function dashboardAccess(req, res) {
   return db;
 }
 
+function withdrawnStop() {
+  const error = new Error('Lead withdrawn; stopping paid calls');
+  error.code = 'WITHDRAWN';
+  return error;
+}
+
+export async function assertIntakeOpen(db, id) {
+  const selected = await db.from('genesis_intake').select('withdrawn,last_error,status').eq('id', id).maybeSingle();
+  let row = selected?.data;
+  if (selected?.error) {
+    const message = `${selected.error.message || ''} ${selected.error.details || ''}`;
+    const missingFlag = /withdrawn/i.test(message) && /column|schema cache|does not exist/i.test(message);
+    if (!missingFlag) throw intakeError('Genesis could not save or read this submission. Please retry.', 503);
+    const fallback = await db.from('genesis_intake').select('last_error,status').eq('id', id).maybeSingle();
+    if (fallback?.error) throw intakeError('Genesis could not save or read this submission. Please retry.', 503);
+    row = fallback.data;
+  }
+  if (row?.withdrawn === true || String(row?.last_error || '').startsWith('withdrawn:')) throw withdrawnStop();
+}
+
 export function receipt(row) {
   return { id: row.id, status: row.status, stage: row.stage,
     business_name: row.payload.business_name, owner_name: row.result?.owner_name || row.payload.owner_name,
@@ -93,10 +113,13 @@ export async function processIntake(db, candidate, deps = {}) {
   if (!claimed) return;
   const update = async patch => dbData(await db.from('genesis_intake').update({ ...patch, updated_at: new Date().toISOString() })
     .eq('id', claimed.id).eq('status', 'processing').eq('updated_at', now));
+  const beforePaidCall = () => assertIntakeOpen(db, claimed.id);
   try {
+    await beforePaidCall();
     const input = claimed.result || claimed.payload;
     let result, stage;
     if (claimed.stage === 'verify') {
+      await beforePaidCall();
       result = verifiedResult(input, await (deps.verifyEmail || verifyEmail)(input.email, { strict: true })); stage = 'save';
     } else if (claimed.stage === 'discover' && usesGenesisPipeline(claimed.payload)) {
       const duplicate = await (deps.findIntakeDuplicate || findIntakeDuplicate)(db, claimed.payload);
@@ -117,7 +140,7 @@ export async function processIntake(db, candidate, deps = {}) {
       const run = await (deps.executeGenesis || executeGenesis)({
         businesses: [{ ...intakeToGenesisBusiness(claimed.payload), external_id: `intake:${claimed.request_key}` }],
         source: claimed.payload.source_agent || 'intake',
-      }, db);
+      }, db, { beforePaidCall });
       const lead = (run.leads || []).find(item => !item.deduped) || run.leads?.[0] || null;
       const outcome = lead?.deduped ? 'skipped_duplicate' : (lead?.hold_reason === 'franchise' ? 'franchise_blocked' : genesisIntakeOutcome(lead));
       await update({
@@ -143,7 +166,8 @@ export async function processIntake(db, candidate, deps = {}) {
       if (!deps.discoverOne && !process.env.ANTHROPIC_API_KEY) throw new Error('Discovery unavailable');
       result = await (deps.discoverOne || discoverOne)(input, { readPage: readPublicPage }); stage = 'enrich';
     } else if (claimed.stage === 'enrich') {
-      result = await (deps.enrichOne || enrichOne)(input); stage = 'save';
+      await beforePaidCall();
+      result = await (deps.enrichOne || enrichOne)(input, { beforePaidCall }); stage = 'save';
     } else {
       result = input;
       const outcome = finalStatus(result);
@@ -160,7 +184,12 @@ export async function processIntake(db, candidate, deps = {}) {
       return;
     }
     await update({ status: 'queued', stage, result, attempts: 0, last_error: null });
-  } catch {
+  } catch (error) {
+    if (error?.code === 'WITHDRAWN') {
+      const lastError = String(claimed.last_error || '').startsWith('withdrawn:') ? claimed.last_error : 'withdrawn: stopped';
+      try { await update({ status: 'failed', last_error: lastError }); } catch { /* The withdraw call already marked this job failed. */ }
+      return;
+    }
     await update({ status: claimed.attempts >= 3 ? 'failed' : 'queued', last_error: 'Processing could not finish. Genesis will retry up to three times per stage.' });
   }
 }

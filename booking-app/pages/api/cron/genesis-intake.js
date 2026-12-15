@@ -1,6 +1,7 @@
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { hasBearer, processIntake } from '@/lib/genesisIntakeServer';
 import { isMissingIntakeTable } from '@/lib/genesisIntake.mjs';
+import { missingColumnName } from '@/lib/pipeline/genesisRoom.mjs';
 import { pushGenesisToSmartlead } from '@/lib/pipeline/genesisSmartlead.mjs';
 
 export const config = { maxDuration: 300 };
@@ -17,19 +18,32 @@ async function read(result) {
   return result?.data;
 }
 
+async function drainIntakeQueue(db, respectWithdrawn) {
+  const stale = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  let timeout = db.from('genesis_intake').update({
+    status: 'failed',
+    last_error: 'Processing timed out three times. Review before retrying.',
+  }).eq('status', 'processing').lt('updated_at', stale).gte('attempts', 3);
+  if (respectWithdrawn) timeout = timeout.eq('withdrawn', false);
+  await read(await timeout);
+  const queued = respectWithdrawn
+    ? `and(status.eq.queued,withdrawn.eq.false),and(status.eq.processing,withdrawn.eq.false,updated_at.lt.${stale})`
+    : `status.eq.queued,and(status.eq.processing,updated_at.lt.${stale})`;
+  const candidates = await read(await db.from('genesis_intake').select('*').or(queued).order('updated_at').limit(3));
+  await Promise.all((candidates || []).map(row => processIntake(db, row)));
+  return { skipped: false, processed: (candidates || []).length };
+}
+
 async function runIntakeQueue(db) {
   if (!process.env.GENESIS_INTAKE_API_KEY) {
     return { skipped: true, processed: 0, reason: 'GENESIS_INTAKE_API_KEY is not configured' };
   }
-  const stale = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-  await read(await db.from('genesis_intake').update({
-    status: 'failed',
-    last_error: 'Processing timed out three times. Review before retrying.',
-  }).eq('status', 'processing').lt('updated_at', stale).gte('attempts', 3));
-  const candidates = await read(await db.from('genesis_intake').select('*')
-    .or(`status.eq.queued,and(status.eq.processing,updated_at.lt.${stale})`).order('updated_at').limit(3));
-  await Promise.all((candidates || []).map(row => processIntake(db, row)));
-  return { skipped: false, processed: (candidates || []).length };
+  try {
+    return await drainIntakeQueue(db, true);
+  } catch (error) {
+    if (missingColumnName(error?.message || '') === 'withdrawn') return drainIntakeQueue(db, false);
+    throw error;
+  }
 }
 
 async function outreachStatus(db) {

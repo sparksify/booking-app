@@ -139,6 +139,21 @@ test('reply text and auto-replies stay readable', () => {
   assert.equal(isAutoReply({ email: 'owner@cafe.example', text: 'Yes please send the white paper over.', classification: 'INTERESTED' }), false);
 });
 
+test('a withdrawn intake is counted on its own and left out of active brand totals', () => {
+  const room = buildGenesisRoom({
+    generatedAt: '2026-12-15T00:00:00.000Z',
+    intake: [
+      { id: 'open', status: 'queued', payload: { business_name: 'Open Co', source_agent: 'trace' } },
+      { id: 'gone', status: 'failed', withdrawn: true, last_error: 'withdrawn: not_a_fit', payload: { business_name: 'Gone Co', source_agent: 'trace' } },
+    ],
+  });
+  assert.equal(room.kpis.total_brands, 1);
+  assert.equal(room.kpis.withdrawn, 1);
+  assert.equal(room.kpis.ready, 0);
+  assert.equal(room.brands.find(brand => brand.brand === 'Gone Co').stage, 'Withdrawn');
+  assert.equal(room.brands.find(brand => brand.brand === 'Open Co').stage === 'Withdrawn', false);
+});
+
 test('excluded franchises dedupe the table and the catalog and skip overrides', () => {
   const rows = dedupeExcluded(
     [{ id: '1', business_name: 'Alpha', domain: 'alpha.example', franchise_check: 'sibling_page_match' }],

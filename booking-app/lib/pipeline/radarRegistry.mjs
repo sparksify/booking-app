@@ -7,7 +7,7 @@
 export const KNOWN_AGENTS = ['trace', 'claire', 'hank', 'donna', 'legacy_pipeline'];
 export const KNOWN_STATUSES = [
   'claimed', 'queued_qa', 'approved', 'contacted', 'replied',
-  'video_requested', 'booked', 'already_franchise', 'disqualified', 'do_not_contact',
+  'video_requested', 'booked', 'already_franchise', 'withdrawn', 'disqualified', 'do_not_contact',
 ];
 export const KNOWN_CHANNELS = ['linkedin', 'email', 'smartlead', 'facebook', 'already_franchise', 'unassigned'];
 
@@ -163,8 +163,11 @@ export async function readRegistrySummary(db) {
     .select('id', { count: 'exact', head: true });
   if (touchError) throw touchError;
 
+  const withdrawn = rows.filter(row => row?.status === 'withdrawn').length;
   return {
     total: rows.length,
+    active: rows.length - withdrawn,
+    withdrawn,
     touches: count ?? 0,
     agents: tally(rows, 'owner_agent', KNOWN_AGENTS),
     statuses: tally(rows, 'status', KNOWN_STATUSES),
