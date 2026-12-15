@@ -130,9 +130,10 @@ async function fullEnrichLookup(firstName, lastName, domain, businessName) {
   } catch { return { work: null, personal: null }; }
 }
 
-export async function enrichOne(biz) {
+export async function enrichOne(biz, options = {}) {
   const enrowKey = String(process.env.ENROW_API_KEY || '').trim();
   return enrichLead(biz, {
+    beforePaidCall: options.beforePaidCall,
     anymailPerson: ANYMAIL_KEY ? async (person, domain) => {
       const email = await anymailPerson(person.full, domain);
       return { email, calls: [{ finder: 'anymail_person', stage: 'email', credits: 1 }] };

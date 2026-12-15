@@ -78,4 +78,6 @@ Prequalified Grok submissions, which omit source_agent, skip scouting and franch
 Those submissions do not send email; a Kanso user still controls that campaign load.
 Agent submissions with source_agent do run the franchise gate. They still do not send
 email until live mode is turned on.
+To pull a lead back, POST the same endpoint with "action": "withdraw", or send DELETE with the same JSON body. Include registry_id or submission_id, a reason (10–500 characters), a reason_code, and lowercase withdrawn_by. The owner agent may withdraw only its own lead. Donna may withdraw any lead. to_watch true (the default) sets the registry to withdrawn; false sets disqualified. This does not send email and does not start enrichment. A lead that is already contacted or approved is refused. If Smartlead is still loading the lead, the result is retry_later.
+
 Keep the bearer token out of URLs, research notes, and public documents.

@@ -72,8 +72,8 @@ test('bearer auth rejects missing/wrong secrets and protects both API methods', 
   assert.equal(s.hasBearer({ headers: { authorization: 'Bearer test' } }, 'test'), true);
   assert.equal(s.hasBearer({ headers: { authorization: 'Bearer nope' } }, 'test'), false);
   const { handler } = inject('pages/api/genesis/intake.js', { ...s, intakeError: pure.intakeError, getSupabaseAdmin() { throw new Error('Must not touch database'); } }, ['handler']);
-  for (const method of ['GET', 'POST']) { const response = res(); await handler({ method, headers: {} }, response); assert.equal(response.code, 401); }
-  const response = res(); await handler({ method: 'DELETE', headers: {} }, response); assert.equal(response.code, 405);
+  for (const method of ['GET', 'POST', 'DELETE']) { const response = res(); await handler({ method, headers: {} }, response); assert.equal(response.code, 401); }
+  const response = res(); await handler({ method: 'PUT', headers: {} }, response); assert.equal(response.code, 405);
 });
 
 test('replayed submissions return one receipt; changed data conflicts', async () => {
@@ -206,6 +206,25 @@ test('a known franchise is saved as blocked and does not run enrichment', async 
   assert.equal(genesis, 0);
   assert.equal(db.tables.genesis_intake[0].status, 'complete');
   assert.equal(db.tables.genesis_intake[0].result.outreach_status, 'franchise_blocked');
+});
+
+test('a withdrawn intake job fails before verification or enrichment runs', async () => {
+  const db = memoryDB();
+  const calls = [];
+  const s = server({
+    verifyEmail() { calls.push('verify'); return 'ok'; },
+    enrichOne() { calls.push('enrich'); },
+    executeGenesis() { calls.push('genesis'); },
+    discoverOne() { calls.push('discover'); },
+  });
+  await s.submitIntake(db, lead, 'radar-withdraw-001');
+  const row = db.tables.genesis_intake[0];
+  row.withdrawn = true;
+  await s.processIntake(db, structuredClone(row));
+  assert.deepEqual(calls, []);
+  assert.equal(db.tables.genesis_intake[0].status, 'failed');
+  assert.equal(db.tables.genesis_intake[0].last_error, 'withdrawn: stopped');
+  assert.equal(db.tables.pipeline_prospects.length, 0);
 });
 
 test('campaign loading requires verification and atomically prevents double submission', async () => {

@@ -2,15 +2,26 @@ import { getSupabaseAdmin } from '@/lib/supabase';
 import { hasBearer, submitIntake, receipt, dbData } from '@/lib/genesisIntakeServer';
 import { intakeError, normalizeIntake, usesGenesisPipeline } from '@/lib/genesisIntake.mjs';
 import { findIntakeDuplicate } from '@/lib/pipeline/intakeDedupe.mjs';
+import { withdrawRadarLead, withdrawHttpStatus } from '@/lib/pipeline/radarWithdraw.mjs';
+import { createRadarWithdrawDb, createSmartleadHoldClient } from '@/lib/pipeline/radarWithdrawStore.mjs';
 
 export const config = { api: { bodyParser: { sizeLimit: '32kb' } } };
 
+function wantsWithdraw(req) {
+  return req.method === 'DELETE' || (req.method === 'POST' && req.body?.action === 'withdraw');
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  if (!['GET', 'POST'].includes(req.method)) { res.setHeader('Allow', 'GET, POST'); return res.status(405).json({ error: 'Method not allowed' }); }
+  if (!['GET', 'POST', 'DELETE'].includes(req.method)) { res.setHeader('Allow', 'GET, POST, DELETE'); return res.status(405).json({ error: 'Method not allowed' }); }
   if (!hasBearer(req, process.env.GENESIS_INTAKE_API_KEY)) return res.status(401).json({ error: 'A valid Genesis bearer token is required.' });
   try {
     const db = getSupabaseAdmin();
+    if (wantsWithdraw(req)) {
+      if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw intakeError('Content-Type must be application/json.', 415);
+      const result = await withdrawRadarLead(req.body || {}, createRadarWithdrawDb(db), createSmartleadHoldClient(), new Date());
+      return res.status(withdrawHttpStatus(result)).json(result);
+    }
     if (req.method === 'POST') {
       if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw intakeError('Content-Type must be application/json.', 415);
       const result = await submitIntake(db, req.body, req.headers['idempotency-key']);

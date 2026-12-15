@@ -92,6 +92,30 @@ test('radar counts registry rows once and adds only unregistered upstream leads'
   assert.match(pulse.records.replies.find(row => row.title === 'Foxtrot').href, /tab=replies/);
 });
 
+test('withdrawn registry rows stay out of active radar counts and still lock the source', () => {
+  const pulse = summarizeRadar({
+    registry: [
+      { id: 'r1', brand_name: 'Alpha', status: 'withdrawn', created_at: '2026-12-16T14:00:00.000Z', source_table: 'trace_prospects', source_record_id: 't1' },
+      { id: 'r2', brand_name: 'Bravo', status: 'claimed', created_at: '2026-12-16T14:00:00.000Z' },
+    ],
+    outreach: [{ id: 'o1', registry_id: 'r1', action: 'email_sent', created_at: '2026-12-16T15:00:00.000Z' }],
+    prospects: [],
+    replies: [],
+    trace: [
+      { id: 't1', business_name: 'Alpha', city: 'Austin', state: 'TX', lifecycle_state: 'screened', created_at: '2026-12-16T13:00:00.000Z' },
+    ],
+    scout: [],
+    genesis: [],
+  }, wednesday);
+  assert.equal(pulse.metrics.withdrawn, 1);
+  assert.equal(pulse.metrics.new_today, 1);
+  assert.equal(pulse.metrics.processed, 0);
+  assert.equal(pulse.metrics.outreach, 0);
+  assert.equal(pulse.records.new_today.some(row => row.title === 'Alpha'), false);
+  assert.equal(pulse.records.new_today.some(row => row.id === 'trace_prospects:t1'), false);
+  assert.equal(pulse.records.new_today.some(row => row.title === 'Bravo'), true);
+});
+
 test('an empty kanso schema is not connected, and rows become real counts', () => {
   assert.equal(summarizeKanso({ candidates: [] }).connected, false);
   assert.equal(summarizeKanso({ candidates: [] }).reason, 'No data connected yet');

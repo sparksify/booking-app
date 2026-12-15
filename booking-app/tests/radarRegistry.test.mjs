@@ -14,6 +14,7 @@ import {
   placeLabel,
   readRadarRegistry,
   readRadarRegistryDetail,
+  readRegistrySummary,
   registryLabel,
   searchOrFilter,
   tally,
@@ -147,6 +148,22 @@ test('links, names, and places normalize without inventing a url', () => {
   assert.equal(registryLabel('queued_qa'), 'Queued QA');
   assert.equal(isRegistryId('bcdd2f6f-23fa-4ca7-80fd-6e83016cfca1'), true);
   assert.equal(isRegistryId('not-an-id'), false);
+});
+
+test('withdrawn rows are counted on their own and left out of the active total', async () => {
+  const db = mockDb({
+    slim: [
+      { owner_agent: 'trace', status: 'claimed', primary_channel: 'email' },
+      { owner_agent: 'donna', status: 'withdrawn', primary_channel: 'email' },
+      { owner_agent: 'donna', status: 'disqualified', primary_channel: 'email' },
+    ],
+  });
+  const summary = await readRegistrySummary(db);
+  assert.equal(summary.total, 3);
+  assert.equal(summary.withdrawn, 1);
+  assert.equal(summary.active, 2);
+  assert.equal(summary.statuses.find(item => item.key === 'withdrawn').count, 1);
+  assert.equal(summary.statuses.find(item => item.key === 'disqualified').count, 1);
 });
 
 test('the list query filters, pages, and still returns a full summary', async () => {

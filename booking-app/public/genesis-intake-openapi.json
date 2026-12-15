@@ -173,6 +173,41 @@
             "description": "Receipt not found."
           }
         }
+      },
+      "delete": {
+        "operationId": "withdrawRadarLead",
+        "summary": "Withdraw one submitted RADAR lead",
+        "description": "Same body as POST with action=withdraw. Stops paid enrichment, pauses the lead in the Genesis hold campaign when it is loaded, and marks the registry withdrawn or disqualified. Does not send email.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["reason", "reason_code", "withdrawn_by"],
+                "properties": {
+                  "action": { "type": "string", "enum": ["withdraw"] },
+                  "registry_id": { "type": "string" },
+                  "submission_id": { "type": "string" },
+                  "reason": { "type": "string", "minLength": 10, "maxLength": 500 },
+                  "reason_code": {
+                    "type": "string",
+                    "enum": ["rescored_low_priority", "already_franchising", "not_a_fit", "bad_data", "owner_asked_no_contact", "duplicate", "steve_request", "other"]
+                  },
+                  "withdrawn_by": { "type": "string", "description": "Lowercase agent name. Only donna may withdraw another agent's lead." },
+                  "to_watch": { "type": "boolean", "default": true, "description": "true sets status withdrawn. false sets status disqualified." }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "withdrawn, already_withdrawn, or partial (Smartlead unconfirmed)." },
+          "400": { "description": "The body failed validation." },
+          "401": { "description": "Missing or invalid token." },
+          "404": { "description": "Registry row not found." },
+          "409": { "description": "blocked_needs_steve, or retry_later while Smartlead is still loading." }
+        }
       }
     }
   }

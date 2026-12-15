@@ -18,6 +18,7 @@ const STATUS_TONE = {
   video_requested: 'warm',
   booked: 'good',
   already_franchise: 'muted',
+  withdrawn: 'muted',
   disqualified: 'bad',
   do_not_contact: 'bad',
 };

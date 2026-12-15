@@ -410,6 +410,7 @@ export async function runGenesis(input, deps) {
         error: null,
       }));
     } catch (error) {
+      if (error?.code === 'WITHDRAWN') throw error;
       if (!claimedId) {
         leads.push({
           status: 'Error',

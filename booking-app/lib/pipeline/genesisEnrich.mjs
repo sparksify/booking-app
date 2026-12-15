@@ -145,6 +145,10 @@ export async function enrichLead(biz, deps) {
     }, tried, calls, flagged);
   }
 
+  async function paid(service) {
+    if (typeof deps.beforePaidCall === 'function') await deps.beforePaidCall(service);
+  }
+
   function finish(holdReason, extra = {}) {
     if (!fallback) return pack(biz, { source: 'not_found', holdReason, ...extra }, tried, calls, flagged);
     return pack(biz, {
@@ -175,6 +179,7 @@ export async function enrichLead(biz, deps) {
         return null;
       }
       tried.push(`${source}:verify:${normalized}`);
+      await paid('millionverifier');
       const verdict = await deps.verifyEmail(normalized);
       if (Array.isArray(verdict?.calls)) calls.push(...verdict.calls);
       const result = verdict?.result || verdict;
@@ -193,6 +198,7 @@ export async function enrichLead(biz, deps) {
       return null;
     }
     tried.push(`${source}:verify:${normalized}`);
+    await paid('millionverifier');
     const verdict = await deps.verifyEmail(normalized);
     if (Array.isArray(verdict?.calls)) calls.push(...verdict.calls);
     const result = verdict?.result || verdict;
@@ -242,6 +248,7 @@ export async function enrichLead(biz, deps) {
   if (deps.anymailPerson) {
     for (const name of people) {
       tried.push(`anymail_person:${name.full}`);
+      await paid('anymail');
       const found = await deps.anymailPerson(name, biz.domain, biz);
       const hit = await consider(asEmail(found, calls), name.full, 'anymail_person');
       if (hit) return hit;
@@ -251,6 +258,7 @@ export async function enrichLead(biz, deps) {
   if (deps.enrow) {
     for (const name of people) {
       tried.push(`enrow:${name.full}`);
+      await paid('enrow');
       const found = await deps.enrow(name, biz.domain, biz);
       const hit = await consider(asEmail(found, calls), name.full, 'enrow');
       if (hit) return hit;
@@ -262,6 +270,7 @@ export async function enrichLead(biz, deps) {
   if (deps.fullEnrich && (budgetMs - (Date.now() - startedAt)) > 20000) {
     for (const name of people) {
       tried.push(`fullenrich:${name.full}`);
+      await paid('fullenrich');
       const found = await deps.fullEnrich(name, biz.domain, biz) || {};
       if (Array.isArray(found.calls)) calls.push(...found.calls);
       const work = await consider(found.work, name.full, 'fullenrich');
@@ -276,6 +285,7 @@ export async function enrichLead(biz, deps) {
   if (deps.prospeo) {
     for (const name of people) {
       tried.push(`prospeo:${name.full}`);
+      await paid('prospeo');
       const found = await deps.prospeo(name, biz);
       const hit = await consider(asEmail(found, calls), name.full, 'prospeo');
       if (hit) return hit;

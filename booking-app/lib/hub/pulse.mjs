@@ -210,6 +210,7 @@ export function summarizeRadar(input = {}, now = new Date()) {
     processed: [],
     outreach: [],
     replies: [],
+    withdrawn: [],
   };
 
   function pushNew(rowWhen, item) {
@@ -218,6 +219,10 @@ export function summarizeRadar(input = {}, now = new Date()) {
   }
 
   for (const row of registry) {
+    if (String(row.status || '').toLowerCase() === 'withdrawn') {
+      records.withdrawn.push(registryRecord(row));
+      continue;
+    }
     pushNew(row.created_at, registryRecord(row));
     if (row.status && row.status !== 'claimed') records.processed.push(registryRecord(row));
   }
@@ -257,6 +262,7 @@ export function summarizeRadar(input = {}, now = new Date()) {
   }
 
   for (const row of registry) {
+    if (String(row.status || '').toLowerCase() === 'withdrawn') continue;
     if (CONTACTED.has(row.status) || sendRegistryIds.has(String(row.id))) {
       addSent(`registry:${row.id}`, registryRecord(row));
     }
@@ -339,6 +345,7 @@ export function summarizeRadar(input = {}, now = new Date()) {
     processed: records.processed.length,
     outreach: records.outreach.length,
     replies: records.replies.length,
+    withdrawn: records.withdrawn.length,
   };
 
   return {

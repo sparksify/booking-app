@@ -148,6 +148,12 @@ export function isNoMatch(row) {
   return label === 'no match' || status === 'no_email' || status === 'no_match';
 }
 
+export function isWithdrawnRow(row) {
+  if (row?.withdrawn === true) return true;
+  if (String(row?.status || '').toLowerCase() === 'withdrawn') return true;
+  return String(row?.last_error || '').startsWith('withdrawn:');
+}
+
 export function isReady(row) {
   if (isLoaded(row) || isHold(row) || isNoMatch(row) || isQueued(row) || !clean(row?.email)) return false;
   const label = String(row?.status || '').toLowerCase();
@@ -376,6 +382,7 @@ function brandFrom(row, sourceGroup, idPrefix) {
     smartlead_campaign_id: clean(row.smartlead_campaign_id),
     smartlead_loaded_at: clean(row.smartlead_loaded_at),
     loaded: flags.loaded,
+    withdrawn: isWithdrawnRow(row),
     updated_at: updated,
     send_gate: sendGate(row),
     stored_draft: storedDraft(row.icebreaker),
@@ -407,6 +414,7 @@ function intakeAsLead(row) {
     source: payload.source,
     source_agent: payload.source_agent || result.source_agent,
     status: row?.status,
+    withdrawn: row?.withdrawn === true,
     stage: row?.stage,
     smartlead_status: result.outreach_status || result.smartlead_status || null,
     hold_reason: result.hold_reason || (row?.status === 'failed' ? row?.last_error : null),
@@ -481,7 +489,8 @@ function attachReplies(brands, replies) {
     for (const reply of matched.values()) replyBrands.get(reply.id).push(brand);
   }
   for (const brand of brands) {
-    if (!brand.stage) brand.stage = stageFrom(brand._flags || {}, brand.replies);
+    if (brand.withdrawn) brand.stage = 'Withdrawn';
+    else if (!brand.stage) brand.stage = stageFrom(brand._flags || {}, brand.replies);
     delete brand._flags;
   }
   for (const reply of replies) {
@@ -588,15 +597,17 @@ export function buildGenesisRoom(input = {}) {
   replies.sort((a, b) => (a.auto - b.auto) || ((REPLY_RANK[a.classification] ?? 9) - (REPLY_RANK[b.classification] ?? 9)) || String(b.replied_at || '').localeCompare(String(a.replied_at || '')));
   const excluded = dedupeExcluded(input.franchises, input.catalog);
   const sourceAgents = [...new Set(brands.map(brand => brand.source_agent).filter(Boolean))].sort();
+  const activeBrands = brands.filter(brand => !brand.withdrawn);
   return {
     generated_at: input.generatedAt === undefined ? new Date().toISOString() : input.generatedAt,
     warnings,
     kpis: {
-      total_brands: brands.length,
-      ready: brands.filter(brand => brand.stage === 'Ready / Enriched').length,
-      sent: brands.filter(brand => brand.loaded).length,
+      total_brands: activeBrands.length,
+      ready: activeBrands.filter(brand => brand.stage === 'Ready / Enriched').length,
+      sent: activeBrands.filter(brand => brand.loaded).length,
       warm_replies: replies.filter(reply => reply.warm).length,
       excluded: excluded.length,
+      withdrawn: brands.length - activeBrands.length,
     },
     source_agents: sourceAgents,
     brands,

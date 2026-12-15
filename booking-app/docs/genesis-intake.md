@@ -105,6 +105,16 @@ Intake website crawling pins requests to public IPv4 DNS answers and rechecks ea
 redirect. Private IPs, credentials, custom ports, IPv6 URLs, and excessive redirects
 are rejected. Sites available only over IPv6 may rely on the search discovery fallback.
 
+## Withdraw a submitted lead
+
+`POST /api/genesis/intake` with `{ "action": "withdraw", ... }` or `DELETE` with the same JSON body pulls one RADAR lead back. It uses the same bearer token. It does not require an Idempotency-Key, does not send email, and does not start enrichment.
+
+The body needs `registry_id` or `submission_id`, a `reason` of 10–500 characters, a `reason_code` (`rescored_low_priority`, `already_franchising`, `not_a_fit`, `bad_data`, `owner_asked_no_contact`, `duplicate`, `steve_request`, `other`), and a lowercase `withdrawn_by`. The owning agent can withdraw its own lead. `withdrawn_by: "donna"` can withdraw any lead. `to_watch` defaults to true and sets registry status `withdrawn`; `false` sets `disqualified`.
+
+The call marks the intake job `failed` with `last_error` `withdrawn: <reason_code>` and sets `withdrawn`. The worker checks that flag before Anymail, Enrow, FullEnrich, Prospeo, and MillionVerifier. A loaded hold-campaign lead is paused (or deleted if pause is refused). A lead still `loading` returns `retry_later`: paid steps are already stopped, and the registry is left unchanged so the caller can remove the lead once the load finishes. If Smartlead cannot be reached the registry is still updated and the result is `partial` with `smartlead: "unconfirmed"`. Contacted and approved leads return `blocked_needs_steve` and are not changed. A second call returns `already_withdrawn`. Owner, opener, and dedupe lock columns are left in place.
+
+Apply `supabase/migrations/20261215140000_genesis_intake_withdrawn.sql` before the worker runs this path. The cron skips the new column check if that migration is not installed yet.
+
 ## Local verification
 
 `node --test tests/genesisIntake.test.mjs` exercises routing, validation, auth,
