@@ -1,4 +1,5 @@
 import { usableEmail } from './pipeline/smartleadGate.mjs';
+import { openerFromInput, presentOpener } from './pipeline/opener.mjs';
 
 export function intakeError(message, status = 400) {
   return Object.assign(new Error(message), { status });
@@ -56,6 +57,21 @@ export function normalizeIntake(body) {
     payload.source = source_agent;
   }
   if (body.finder_override === true) payload.finder_override = true;
+  let opener;
+  try {
+    opener = openerFromInput({
+      opener_type: body.opener_type,
+      opener_quote: str('opener_quote', 4000),
+      opener_url: str('opener_url', 2000),
+      opener_date: str('opener_date', 80),
+      opener_platform: str('opener_platform', 80),
+      opener_verified: body.opener_verified,
+      opener_captured_by: str('opener_captured_by', 80),
+    }, { strict: true });
+  } catch (error) {
+    throw intakeError(error.message, error.status || 400);
+  }
+  Object.assign(payload, presentOpener(opener));
   return payload;
 }
 
@@ -78,6 +94,7 @@ export function intakeToGenesisBusiness(payload) {
     website_emails: payload.email ? [payload.email] : [],
     finder_override: payload.finder_override === true,
     source_agent: payload.source_agent || null,
+    ...presentOpener(payload),
   };
 }
 

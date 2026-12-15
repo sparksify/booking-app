@@ -1,3 +1,6 @@
+import { domainOf } from './ownerNames.mjs';
+import { existingOpener } from './opener.mjs';
+
 /**
  * Read-only queries for the RADAR master registry.
  * Callers must pass the service-role client. The tables have RLS on and no
@@ -141,6 +144,30 @@ export function placeLabel(row) {
   if (!state) return city;
   if (city.toLowerCase().includes(state.toLowerCase())) return city;
   return `${city}, ${state}`;
+}
+
+const OPENER_COLUMNS = 'opener_type, opener_quote, opener_url, opener_date, opener_platform, opener_verified, opener_captured_by';
+
+/**
+ * Opener captured on the RADAR registry for this domain.
+ * A miss, or a registry that does not have the columns yet, leaves the lead unchanged.
+ */
+export async function readRegistryOpenerByDomain(db, domain) {
+  const normalized = domainOf(domain);
+  if (!db || !normalized) return null;
+  const exact = normalized.replace(/[\\%_]/g, char => `\\${char}`);
+  try {
+    const { data, error } = await db
+      .from('radar_registry')
+      .select(OPENER_COLUMNS)
+      .ilike('normalized_domain', exact)
+      .order('updated_at', { ascending: false })
+      .limit(1);
+    if (error || !Array.isArray(data) || !data.length) return null;
+    return existingOpener(data[0]);
+  } catch {
+    return null;
+  }
 }
 
 export async function readRegistrySummary(db) {

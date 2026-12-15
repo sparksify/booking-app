@@ -154,6 +154,33 @@ test('concurrent workers claim a stage only once', async () => {
   assert.equal(calls, 1); assert.equal(db.tables.genesis_intake[0].stage, 'save');
 });
 
+test('intake keeps an optional RADAR opener and copies it onto the genesis business', () => {
+  const opener = {
+    opener_type: 'B',
+    opener_quote: 'Best coffee in Austin',
+    opener_url: 'https://maps.example/cafe',
+    opener_date: '2026-03-01',
+    opener_platform: 'Google',
+    opener_verified: true,
+    opener_captured_by: 'donna',
+  };
+  const normalized = pure.normalizeIntake({ ...lead, ...opener, source_agent: 'Donna' });
+  assert.equal(normalized.opener_type, 'b');
+  assert.equal(normalized.opener_quote, opener.opener_quote);
+  assert.equal(normalized.opener_url, opener.opener_url);
+  assert.equal(normalized.opener_date, opener.opener_date);
+  assert.equal(normalized.opener_platform, 'Google');
+  assert.equal(normalized.opener_verified, true);
+  assert.equal(normalized.opener_captured_by, 'donna');
+  assert.equal(pure.normalizeIntake(lead).opener_quote, undefined);
+  const business = pure.intakeToGenesisBusiness(normalized);
+  assert.equal(business.opener_quote, opener.opener_quote);
+  assert.equal(business.opener_type, 'b');
+  assert.equal(business.opener_platform, 'Google');
+  assert.throws(() => pure.normalizeIntake({ ...lead, opener_type: 'd', opener_quote: 'Nope' }), error => error.status === 400);
+  assert.throws(() => pure.normalizeIntake({ ...lead, opener_verified: 'yes' }), error => error.status === 400);
+});
+
 test('agent payloads keep the legacy shape stable and enter the franchise pipeline', async () => {
   const legacy = pure.normalizeIntake(lead);
   assert.equal(legacy.source, 'grok');

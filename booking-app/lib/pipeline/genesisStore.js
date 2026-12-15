@@ -1,5 +1,6 @@
 import { sameLead } from './genesisRun.mjs';
 import { retryDespiteTerminal } from './franchiseGate.mjs';
+import { presentOpener } from './opener.mjs';
 
 const RETRYABLE = new Set(['Error', 'Pending', 'Enriching']);
 
@@ -33,14 +34,28 @@ export async function findExistingLead(db, lead) {
 
 function missingColumnName(error) {
   const message = error?.message || '';
-  const match = message.match(/'([^']+)' column/i);
+  const match = message.match(/'([^']+)' column/i) || message.match(/column "([^"]+)"/i);
   return match ? match[1] : null;
+}
+
+async function writeIgnoringMissingColumns(body, write) {
+  let payload = { ...body };
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const { data, error } = await write(payload);
+    if (!error) return { data, error: null };
+    const column = missingColumnName(error);
+    if (!column || !Object.prototype.hasOwnProperty.call(payload, column)) return { data: null, error };
+    const next = { ...payload };
+    delete next[column];
+    payload = next;
+  }
+  return { data: null, error: new Error('Genesis could not save this lead') };
 }
 
 /** Drops a column the live database has not migrated yet, then retries the rest of the patch. */
 export async function updateLead(db, id, patch) {
   let body = { ...patch };
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 12; attempt++) {
     const { data, error } = await db.from('genesis_leads').update({
       ...body,
       updated_at: new Date().toISOString(),
@@ -75,7 +90,7 @@ export function createGenesisStore(db) {
       if (existing && !canRetry(existing, lead)) return { duplicate: true, row: existing };
       if (existing) return reopen(existing);
       const now = new Date().toISOString();
-      const { data, error } = await db.from('genesis_leads').insert({
+      const { data, error } = await writeIgnoringMissingColumns({
         external_id: lead.external_id,
         source: lead.source,
         stage: 'pending',
@@ -99,7 +114,8 @@ export function createGenesisStore(db) {
         stage_log: [],
         created_at: now,
         updated_at: now,
-      }).select().single();
+        ...presentOpener(lead),
+      }, payload => db.from('genesis_leads').insert(payload).select().single());
       if (error?.code === '23505') {
         const again = await findExistingLead(db, lead);
         if (again && canRetry(again, lead)) return reopen(again);
