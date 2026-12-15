@@ -5,6 +5,8 @@ import { findEnrowEmail } from '@/lib/pipeline/enrowFinder.mjs';
 import { combineVerification } from '@/lib/pipeline/verifyDecision.mjs';
 import { hasFullName } from '@/lib/pipeline/ownerNames.mjs';
 import { requirePipelineAccess } from '@/lib/scout/auth';
+import { getSupabaseAdmin } from '@/lib/supabase';
+import { writeVerificationResults } from '@/lib/pipeline/emailVerificationWriteback.mjs';
 
 const ANYMAIL_KEY     = process.env.ANYMAIL_FINDER_API_KEY;
 const FULLENRICH_KEY  = process.env.FULLENRICH_API_KEY;
@@ -205,6 +207,12 @@ export default async function handler(req, res) {
   try {
     let results = await Promise.all(businesses.map(biz => enrichOne(biz)));
     results = applyOwnerGrouping(results);
+
+    try {
+      await writeVerificationResults(getSupabaseAdmin(), results, { primaryConfigured: Boolean(MV_KEY) });
+    } catch (writeError) {
+      console.error('Enrich verification write-back failed:', writeError?.message || String(writeError));
+    }
 
     const enriched   = results.filter(r => r.enriched);
     const loadable   = results.filter(r => r.loadable && r.email);
