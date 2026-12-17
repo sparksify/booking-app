@@ -4,7 +4,10 @@
  * hidden per-member, and pageAccess guards block direct URL access.
  */
 export const NAV_ITEMS = [
-  { href: '/dashboard/hub',         label: 'Command Center', icon: 'home',        perm: 'page_dashboard', group: 'command',    hint: 'Decisions, Big Three, briefing' },
+  { href: '/dashboard/hub',           label: 'Command Center', icon: 'home',      perm: 'page_dashboard', group: 'command',    hint: 'What needs you, projects, and the team' },
+  { href: '/dashboard/hub/projects',  label: 'Projects',       icon: 'projects',  perm: 'page_executive', group: 'command',    hint: 'Status, agents, and documents' },
+  { href: '/dashboard/hub/team',      label: 'Team',           icon: 'workforce', perm: 'page_executive', group: 'command',    hint: 'What every agent is doing' },
+  { href: '/dashboard/hub/documents', label: 'Documents',      icon: 'docs',      perm: 'page_executive', group: 'command',    hint: 'Files across every project' },
   { href: '/dashboard/revenue',     label: 'Revenue',        icon: 'revenue',     perm: 'page_executive', group: 'money',      hint: 'Commissions, wires, 30/60/90 days' },
   { href: '/dashboard/analytics',   label: 'Dashboard',      icon: 'dashboard',   perm: 'page_dashboard', group: 'businesses', hint: 'KANSO analytics' },
   { href: '/dashboard/leads',       label: 'KANSO Leads',    icon: 'leads',       perm: 'page_leads',     group: 'businesses', hint: 'Every lead and its stage' },
@@ -15,7 +18,6 @@ export const NAV_ITEMS = [
   { href: '/dashboard/bookings',    label: 'Meetings',       icon: 'meetings',    perm: 'page_meetings',  group: 'comms',      hint: 'Calendar: upcoming and past calls' },
   { href: '/dashboard/ad-stats',    label: 'Marketing & Ad Stats', icon: 'ads',   perm: 'page_ad_stats',  group: 'comms',      hint: 'Facebook ads performance' },
   { href: '/dashboard/workforce',   label: 'AI Workforce',   icon: 'workforce',   perm: 'page_executive', group: 'team',       hint: 'Scorecard for every AI employee' },
-  { href: '/dashboard/projects',    label: 'Projects',       icon: 'projects',    perm: 'page_executive', group: 'team',       hint: 'Status, owner, ETA, blockers' },
   { href: '/dashboard/watchdog',    label: 'Opportunity Watchdog', icon: 'watchdog', perm: 'page_executive', group: 'team',      hint: 'What is slipping' },
   { href: '/dashboard/ideas',       label: 'Idea Vault',     icon: 'ideas',       perm: 'page_executive', group: 'team',       hint: 'Parked ideas and videos' },
   { href: '/dashboard/costs',       label: 'Operating Costs', icon: 'costs',      perm: 'page_costs',     group: 'team',       hint: 'Spend and cost per output' },
@@ -36,11 +38,13 @@ export const LEGACY_ROUTE_PERMS = {
   '/dashboard/genesis-pipeline': 'page_pipeline',
   '/dashboard/radar/registry': 'page_pipeline',
   '/dashboard/hub/classic': 'page_dashboard',
+  '/dashboard/projects': 'page_executive',
 };
 
 /** Saved sidebar orders that still name the Data Room by its previous route. */
 const NAV_HREF_ALIASES = {
   '/dashboard/radar': ['/dashboard/genesis'],
+  '/dashboard/hub/projects': ['/dashboard/projects'],
 };
 
 /** NAV_ITEMS sorted by a stored order of hrefs. Hub stays pinned first. Unknown items keep default order at the end. */

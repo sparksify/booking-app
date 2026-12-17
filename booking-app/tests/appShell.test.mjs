@@ -14,6 +14,9 @@ test('menu lists every section the phone redesign promises, in order', () => {
   const labels = visibleNav({}).map(item => item.label);
   assert.deepEqual(labels, [
     'Command Center',
+    'Projects',
+    'Team',
+    'Documents',
     'Revenue',
     'Dashboard',
     'KANSO Leads',
@@ -24,7 +27,6 @@ test('menu lists every section the phone redesign promises, in order', () => {
     'Meetings',
     'Marketing & Ad Stats',
     'AI Workforce',
-    'Projects',
     'Opportunity Watchdog',
     'Idea Vault',
     'Operating Costs',
@@ -220,8 +222,8 @@ test('the Command Center sections are admin-only by default', () => {
   assert.equal(MEMBER_DEFAULTS.page_executive, false);
   assert.equal(resolvePermissions('admin', null).page_executive, true);
   const memberLabels = visibleNav(resolvePermissions('member', null)).map(item => item.label);
-  for (const label of ['Revenue', 'Business Experiments', 'AI Workforce', 'Projects', 'Opportunity Watchdog', 'Idea Vault']) assert.ok(!memberLabels.includes(label), label);
+  for (const label of ['Revenue', 'Business Experiments', 'AI Workforce', 'Projects', 'Team', 'Documents', 'Opportunity Watchdog', 'Idea Vault']) assert.ok(!memberLabels.includes(label), label);
   assert.ok(memberLabels.includes('RADAR'));
   const adminLabels = visibleNav(resolvePermissions('admin', null)).map(item => item.label);
-  assert.ok(adminLabels.includes('Revenue') && adminLabels.includes('Idea Vault'));
+  assert.ok(adminLabels.includes('Revenue') && adminLabels.includes('Idea Vault') && adminLabels.includes('Team') && adminLabels.includes('Documents'));
 });
