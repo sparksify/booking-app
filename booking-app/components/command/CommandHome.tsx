@@ -4,6 +4,7 @@ import { formatAgo, formatDate, formatDay, greetingFor } from '@/components/app/
 import type { ShellProps } from '@/components/app/ui';
 import { DataTable, InboxList, ProjectStatus, SampleBanner, Timeline, lastTouch, matches, useTableSort } from './bits';
 import CommandFrame from './CommandFrame';
+import DailyBriefing from './DailyBriefing';
 import type { CommandSnapshot } from './types';
 
 interface Props extends ShellProps {
@@ -40,6 +41,7 @@ export default function CommandHome({ snapshot, perms, navOrder, platformLogo }:
       platformLogo={platformLogo}
     >
       <SampleBanner sample={snapshot.sample} />
+      {!query.trim() && <DailyBriefing snapshot={snapshot} />}
 
       <section className="cc-section" aria-label="Needs you">
         <div className="cc-section-head">
