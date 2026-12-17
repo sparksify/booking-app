@@ -509,8 +509,17 @@
     border: 0;
     min-width: 0;
   }
-  .cc-table td.cc-cell-name { grid-column: 1; grid-row: 1; font-size: 15px; }
-  .cc-table td.cc-cell-status { grid-column: 2; grid-row: 1; justify-self: end; align-self: start; max-width: 48%; text-align: right; }
+  .cc-table td.cc-cell-name { grid-column: 1 / -1; grid-row: 1; font-size: 15px; }
+  .cc-table td.cc-cell-status {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: start;
+    max-width: none;
+    min-width: 0;
+    text-align: left;
+    overflow: visible;
+  }
+  .cc-table td.cc-cell-status .cc-tags { flex-wrap: wrap; }
   .cc-table td.cc-cell-sub { grid-column: 1 / -1; color: var(--cc-muted); font-size: 13px; line-height: 1.35; }
   .cc-table td.cc-cell-sub::before {
     content: attr(data-label) "  ";
