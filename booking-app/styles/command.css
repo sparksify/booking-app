@@ -596,15 +596,25 @@
 .vault-stage[data-stage=Researching] { background: #eff6ff; color: #1d4ed8; }
 .vault-stage[data-stage=Promoted] { background: #ecfdf3; color: #166534; }
 
-.cc-brief { margin: 0 0 24px; border: 1px solid var(--cc-line); border-radius: 10px; background: var(--cc-surface); font-size: 14px; }
-.cc-brief summary { padding: 16px; cursor: pointer; color: var(--cc-ink); }
-.cc-brief summary::marker { color: var(--cc-accent); }
-.cc-brief summary span { margin-left: 14px; color: var(--cc-muted); font-size: 13px; }
-.cc-brief-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; padding: 18px; border-top: 1px solid var(--cc-line); overflow-wrap: anywhere; }
-.cc-brief-grid p { margin: 12px 0 0; line-height: 1.45; }
-.cc-brief-grid a { color: var(--cc-accent); }
-.cc-brief-grid small { display: block; margin-top: 3px; color: var(--cc-muted); font-size: 13px; }
-@media (max-width: 760px) {
-  .cc-brief-grid { grid-template-columns: 1fr; }
-  .cc-brief summary span { display: block; margin: 6px 0 0; }
+.cc-day { margin-bottom: 28px; }
+.cc-day-tabs, .cc-day-links, .cc-day-meta { display: flex; align-items: center; gap: 8px; }
+.cc-day-tabs { margin-bottom: 12px; flex-wrap: wrap; }
+.cc-day button, .cc-day a { font: 600 14px/1.3 var(--cc-font); color: #244e82; border: 0; cursor: pointer; background: transparent; text-decoration: none; padding: 0 12px; display: inline-flex; align-items: center; min-height: 44px; border-radius: 30px; }
+.cc-day button[aria-pressed=true], .cc-day-links a:first-child { background: #dceaff; color: #143f78; }
+.cc-day-tabs b { margin-left: 5px; font-weight: 500; }
+.cc-day-stack { display: grid; gap: 4px; border-radius: 20px; overflow: hidden; }
+.cc-day article { padding: 18px 20px; background: var(--cc-surface); border-radius: 5px; overflow-wrap: anywhere; }
+.cc-day-meta { justify-content: space-between; color: #526580; font-size: 13px; font-weight: 600; }
+.cc-day-meta time { font-weight: 400; flex-shrink: 0; }
+.cc-day h2 { margin: 9px 0 6px; font-size: 20px; font-weight: 600; letter-spacing: -.02em; line-height: 1.24; }
+.cc-day article p { margin: 0; color: #475569; font-size: 16px; line-height: 1.45; white-space: pre-line; }
+.cc-day-links { margin-top: 14px; flex-wrap: wrap; }
+.cc-day .cc-day-more { width: 100%; justify-content: center; margin-top: 5px; background: white; }
+.cc-day a.cc-day-vault { margin-top: 6px; }
+.cc-day :is(a,button):hover { text-decoration: underline; }
+@media (max-width: 480px) {
+  .cc-day-tabs { gap: 0; justify-content: space-between; }
+  .cc-day-tabs button { padding: 0 6px; font-size: 13px; }
+  .cc-day article { padding: 16px; }
+  .cc-day-links a { font-size: 13px; padding: 0 10px; }
 }

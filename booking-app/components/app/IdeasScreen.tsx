@@ -16,6 +16,7 @@ export default function IdeasScreen(props: ShellProps) {
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [origin, setOrigin] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -54,6 +55,7 @@ export default function IdeasScreen(props: ShellProps) {
   function edit(value: Draft | null) {
     setNotice('');
     setError('');
+    setOrigin('');
     setDraft(value);
   }
 
@@ -63,7 +65,9 @@ export default function IdeasScreen(props: ShellProps) {
     setSaving(true);
     setError('');
     try {
-      await persistIdea(draft);
+      const note = [draft.note.trim(), draft.source === 'transcript' && origin.trim() && 'From ' + origin.trim()].filter(Boolean).join('\n\n');
+      if (note.length > 12000) throw new Error('Shorten the note or source before saving.');
+      await persistIdea({ ...draft, note });
       setDraft(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Save failed. Please retry.');
@@ -85,15 +89,25 @@ export default function IdeasScreen(props: ShellProps) {
             <option value="">All ideas ({ideas.length})</option>
             {stages.map(s => <option key={s}>{s}</option>)}
           </select>
-          {!draft && <button className="vault-primary" onClick={() => edit(newIdea())}>+ New idea</button>}
+          {!draft && <div className="vault-tools">
+            <button onClick={() => edit({ ...newIdea(), source: 'transcript' })}>From a conversation</button>
+            <button className="vault-primary" onClick={() => edit(newIdea())}>+ New idea</button>
+          </div>}
         </div>
         {draft && (
           <form onSubmit={submit}>
             <fieldset disabled={saving}>
+              {draft.source === 'transcript' && !draft.updatedAt && (
+                <small>Give the idea a title and paste just the part worth keeping into Notes. Only you can see it in the vault.</small>
+              )}
               <label>Title<input ref={titleRef} required maxLength={160} value={draft.title}
                 onChange={e => setDraft({ ...draft, title: e.target.value })} /></label>
               <label>Notes<textarea rows={5} maxLength={12000} value={draft.note}
                 onChange={e => setDraft({ ...draft, note: e.target.value })} /></label>
+              {draft.source === 'transcript' && !draft.updatedAt && (
+                <label>Conversation or link (optional)<input placeholder="Channel, chat title or link" maxLength={800}
+                  value={origin} onChange={e => setOrigin(e.target.value)} /></label>
+              )}
               <div className="vault-fields">
                 <label>Category<input placeholder="General" maxLength={60} value={draft.category}
                   onChange={e => setDraft({ ...draft, category: e.target.value })} /></label>

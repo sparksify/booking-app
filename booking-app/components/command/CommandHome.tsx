@@ -31,7 +31,8 @@ export default function CommandHome({ snapshot, perms, navOrder, platformLogo }:
     <CommandFrame
       title={`${greetingFor(snapshot.generatedAt)}, Steve`}
       kicker={formatDay(snapshot.generatedAt)}
-      summary="What needs you, and what the team is doing."
+      summary={query.trim() ? 'Search results' : open.length === 0 ? 'You’re caught up on decisions.' :
+        open.length === 1 ? 'One decision needs your attention.' : open.length + ' decisions need your attention.'}
       activeHref="/dashboard/hub"
       query={query}
       onQuery={setQuery}
@@ -43,12 +44,12 @@ export default function CommandHome({ snapshot, perms, navOrder, platformLogo }:
       <SampleBanner sample={snapshot.sample} />
       {!query.trim() && <DailyBriefing snapshot={snapshot} />}
 
-      <section className="cc-section" aria-label="Needs you">
+      {query.trim() && <section className="cc-section" aria-label="Needs you">
         <div className="cc-section-head">
           <h2 className="cc-kicker">Needs you <span className="cc-count">{open.length}</span></h2>
         </div>
         <InboxList items={open} from={snapshot.generatedAt} />
-      </section>
+      </section>}
 
       <section className="cc-section" aria-label="Projects">
         <div className="cc-section-head">
