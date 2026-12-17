@@ -1,9 +1,9 @@
 import Link from 'next/link';
-import AppScreen from '@/components/shell/AppScreen';
-import Icon from '@/components/shell/icons';
-import { Empty, Section, type ShellProps } from '@/components/app/ui';
+import { useState } from 'react';
 import { formatAgo } from '@/components/app/format';
-import { SampleBanner } from './bits';
+import type { ShellProps } from '@/components/app/ui';
+import { DataTable, SampleBanner, matches, useTableSort } from './bits';
+import CommandFrame from './CommandFrame';
 import type { CommandSnapshot } from './types';
 
 interface Props extends ShellProps {
@@ -11,37 +11,57 @@ interface Props extends ShellProps {
 }
 
 export default function TeamScreen({ snapshot, perms, navOrder, platformLogo }: Props) {
+  const [query, setQuery] = useState('');
+  const sort = useTableSort('name');
+  const agents = sort.ordered(
+    snapshot.agents.filter(agent => matches(query, agent.name, agent.role, agent.currentWork, ...agent.projects.map(project => project.name))),
+    agent => {
+      if (sort.sortKey === 'role') return agent.role;
+      if (sort.sortKey === 'projects') return agent.projects.map(project => project.name).join(', ');
+      if (sort.sortKey === 'work') return agent.currentWork;
+      if (sort.sortKey === 'active') return agent.lastActiveAt || '';
+      return agent.name;
+    },
+  );
+
   return (
-    <AppScreen
+    <CommandFrame
       title="Team"
-      subtitle={`${snapshot.agents.length} agents`}
+      kicker="Agents"
+      summary={`${snapshot.agents.length} agents`}
       activeHref="/dashboard/hub/team"
+      query={query}
+      onQuery={setQuery}
+      placeholder="Search agents"
       perms={perms}
       navOrder={navOrder}
       platformLogo={platformLogo}
     >
       <SampleBanner sample={snapshot.sample} />
-      <Section title="Everyone">
-        {snapshot.agents.length === 0 ? <Empty>No agents yet.</Empty> : null}
-        <ul className="kx-list kx-card">
-          {snapshot.agents.map(agent => (
-            <li key={agent.id}>
-              <Link href={`/dashboard/hub/team/${agent.id}`} className="kx-list-row kx-list-link">
-                <span className="kx-list-text">
-                  <strong>{agent.name}</strong>
-                  <small>
-                    {agent.role}
-                    {agent.projects.length ? ` · ${agent.projects.map(project => project.name).join(', ')}` : ''}
-                  </small>
-                  <small>{agent.currentWork || 'No current work noted'}</small>
-                </span>
-                <span className="kx-when">{agent.lastActiveAt ? formatAgo(agent.lastActiveAt, snapshot.generatedAt) : 'No activity'}</span>
-                <Icon name="chevron" size={18} className="kx-muted-icon" />
-              </Link>
-            </li>
+      {agents.length === 0 ? <p className="cc-empty cc-panel">No agents match.</p> : (
+        <DataTable
+          columns={[
+            { key: 'name', label: 'Name' },
+            { key: 'role', label: 'Role' },
+            { key: 'projects', label: 'Projects' },
+            { key: 'work', label: 'Current work' },
+            { key: 'active', label: 'Last active' },
+          ]}
+          sortKey={sort.sortKey}
+          sortDir={sort.sortDir}
+          onSort={sort.onSort}
+        >
+          {agents.map(agent => (
+            <tr key={agent.id}>
+              <td className="cc-cell-name"><Link className="cc-name" href={`/dashboard/hub/team/${agent.id}`}>{agent.name}</Link></td>
+              <td className="cc-cell-sub" data-label="Role">{agent.role}</td>
+              <td className="cc-cell-sub cc-wrap" data-label="Projects">{agent.projects.map(project => project.name).join(', ') || '—'}</td>
+              <td className="cc-cell-sub cc-wrap" data-label="Work">{agent.currentWork || '—'}</td>
+              <td className="cc-cell-sub" data-label="Active">{agent.lastActiveAt ? formatAgo(agent.lastActiveAt, snapshot.generatedAt) : '—'}</td>
+            </tr>
           ))}
-        </ul>
-      </Section>
-    </AppScreen>
+        </DataTable>
+      )}
+    </CommandFrame>
   );
 }

@@ -621,33 +621,3 @@ a.kx-summary-item:active { background: var(--kx-fill); }
   .kx-menu { transform: none; }
 }
 
-/* ── Command center ─────────────────────────────────────────────────────── */
-.kx-project-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr; gap: 12px; }
-.kx-business .kx-card-head h3 { flex: 1; min-width: 0; }
-.kx-pills { display: flex; flex-wrap: wrap; gap: 6px; }
-.kx-card-head .kx-pills { justify-content: flex-end; flex: none; }
-.kx-card-head .kx-meta { margin: 0; white-space: nowrap; }
-.kx-need-head { flex-wrap: wrap; }
-.kx-need-head .kx-pill { white-space: normal; }
-.kx-blocked { margin: 8px 0 0; color: var(--kx-bad); font-size: 15px; font-weight: 650; line-height: 1.35; }
-.kx-rec { margin: 12px 0 0; padding: 12px 14px; border-radius: 14px; background: var(--kx-fill); font-size: 16px; line-height: 1.45; }
-.kx-rec strong { display: block; margin-bottom: 4px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--kx-ink-2); }
-a.kx-open { margin-top: 14px; width: 100%; box-sizing: border-box; }
-.kx-answered { margin-top: 12px; }
-.kx-when { flex: none; font-size: 13px; font-weight: 650; color: var(--kx-ink-2); white-space: nowrap; }
-.kx-chips-scroll { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
-.kx-chips-scroll::-webkit-scrollbar { display: none; }
-a.kx-chip { display: inline-flex; align-items: center; text-decoration: none; white-space: nowrap; }
-.kx-chip:focus-visible, .kx-search:focus-visible, .kx-select:focus-visible { outline: 3px solid var(--kx-accent); outline-offset: 2px; }
-.kx-filters { display: flex; flex-direction: column; gap: 12px; }
-.kx-filter { display: flex; flex-direction: column; gap: 6px; }
-.kx-filter-label { font-size: 13px; font-weight: 650; color: var(--kx-ink-2); }
-.kx-search, .kx-select {
-  width: 100%; box-sizing: border-box; min-height: 48px; padding: 0 14px;
-  border-radius: 14px; border: 1px solid var(--kx-line);
-  background: var(--kx-card); color: var(--kx-ink);
-  font: inherit; font-size: 16px;
-}
-@media (min-width: 721px) {
-  .kx-project-grid { grid-template-columns: 1fr 1fr; }
-}

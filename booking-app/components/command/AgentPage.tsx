@@ -1,8 +1,9 @@
 import Link from 'next/link';
-import AppScreen from '@/components/shell/AppScreen';
-import { Empty, Pill, Section, type ShellProps } from '@/components/app/ui';
+import { useState } from 'react';
 import { formatAgo, formatDate } from '@/components/app/format';
-import { ActivityRow, SampleBanner } from './bits';
+import type { ShellProps } from '@/components/app/ui';
+import { SampleBanner, Timeline, matches } from './bits';
+import CommandFrame from './CommandFrame';
 import type { CommandAgent, CommandSnapshot } from './types';
 
 interface Props extends ShellProps {
@@ -11,52 +12,57 @@ interface Props extends ShellProps {
 }
 
 export default function AgentPage({ snapshot, agent, perms, navOrder, platformLogo }: Props) {
-  const mine = snapshot.activity.filter(entry => entry.agentId === agent.id);
+  const [query, setQuery] = useState('');
+  const mine = snapshot.activity.filter(entry => entry.agentId === agent.id && matches(query, entry.title, entry.detail, entry.projectName));
   const deliverables = mine.filter(entry => entry.kind === 'deliverable');
   const recent = deliverables.length ? deliverables : mine;
+  const projects = agent.projects.filter(project => matches(query, project.name));
 
   return (
-    <AppScreen
+    <CommandFrame
       title={agent.name}
-      subtitle={agent.role}
       activeHref="/dashboard/hub/team"
+      record
       back={{ href: '/dashboard/hub/team', label: 'Team' }}
+      query={query}
+      onQuery={setQuery}
+      placeholder={`Search ${agent.name}`}
       perms={perms}
       navOrder={navOrder}
       platformLogo={platformLogo}
     >
       <SampleBanner sample={snapshot.sample} />
-
-      <section className="kx-card" aria-label="Current work">
-        <p className="kx-eyebrow">Right now</p>
-        <p className="kx-detail">{agent.currentWork || 'No current work noted.'}</p>
-        <p className="kx-meta">
-          {agent.lastActiveAt ? `Last active ${formatAgo(agent.lastActiveAt, snapshot.generatedAt)} · ${formatDate(agent.lastActiveAt)}` : 'No activity time yet'}
-        </p>
+      <section className="cc-record" aria-label="Agent">
+        <p className="cc-kicker">Agent</p>
+        <h1>{agent.name}</h1>
+        <p className="cc-summary">{agent.role}</p>
+        <dl className="cc-fields">
+          <div><dt>Current work</dt><dd>{agent.currentWork || '—'}</dd></div>
+          <div><dt>Last active</dt><dd>{agent.lastActiveAt ? `${formatAgo(agent.lastActiveAt, snapshot.generatedAt)} · ${formatDate(agent.lastActiveAt)}` : '—'}</dd></div>
+          <div><dt>Projects</dt><dd>{agent.projects.length}</dd></div>
+        </dl>
       </section>
 
-      <Section title="Projects" count={agent.projects.length}>
-        {agent.projects.length === 0 ? <Empty>Not assigned to a project.</Empty> : null}
-        <ul className="kx-list kx-card">
-          {agent.projects.map(project => (
-            <li key={project.id}>
-              <Link href={`/dashboard/hub/projects/${project.id}`} className="kx-list-row kx-list-link">
-                <span className="kx-list-text"><strong>{project.name}</strong></span>
-                <Pill>Open</Pill>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </Section>
+      <section className="cc-section" aria-label="Projects">
+        <h2 className="cc-kicker">Projects</h2>
+        {projects.length === 0 ? <p className="cc-empty cc-panel">Not assigned to a project.</p> : (
+          <ul className="cc-inbox cc-panel">
+            {projects.map(project => (
+              <li key={project.id}>
+                <Link href={`/dashboard/hub/projects/${project.id}`} className="cc-inbox-row">
+                  <strong>{project.name}</strong>
+                  <span className="cc-link">Open</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
-      <Section title="Recent deliverables">
-        {recent.length === 0 ? <Empty>No recent deliverables.</Empty> : null}
-        <ul className="kx-list kx-card">
-          {recent.map(entry => (
-            <li key={entry.id}><ActivityRow entry={entry} from={snapshot.generatedAt} /></li>
-          ))}
-        </ul>
-      </Section>
-    </AppScreen>
+      <section className="cc-section" aria-label="Recent deliverables">
+        <h2 className="cc-kicker">Recent deliverables</h2>
+        <Timeline entries={recent} from={snapshot.generatedAt} />
+      </section>
+    </CommandFrame>
   );
 }
