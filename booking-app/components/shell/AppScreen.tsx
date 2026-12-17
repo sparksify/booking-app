@@ -15,6 +15,8 @@ interface Props {
   navOrder?: string[] | null;
   platformLogo?: string | null;
   back?: { href: string; label: string };
+  /** Command center: CRM rail and no oversized page title. Other screens stay as they are. */
+  crm?: boolean;
   children: ReactNode;
 }
 
@@ -23,7 +25,7 @@ interface Props {
  * the top bar and menu, so this renders a large title and content. From tablet
  * width up it adds the same sidebar the older pages use.
  */
-export default function AppScreen({ title, subtitle, activeHref, perms, navOrder, platformLogo, back, children }: Props) {
+export default function AppScreen({ title, subtitle, activeHref, perms, navOrder, platformLogo, back, crm = false, children }: Props) {
   const items = visibleNav(perms || {}, navOrder);
 
   useEffect(() => {
@@ -36,7 +38,7 @@ export default function AppScreen({ title, subtitle, activeHref, perms, navOrder
       <Head>
         <title>{`${title} · KANSO`}</title>
       </Head>
-      <div className="kx-app">
+      <div className={crm ? 'kx-app kx-crm' : 'kx-app'}>
         <aside className="kx-side" aria-label="Sections">
           <div className="kx-side-logo"><Wordmark logo={platformLogo || null} /></div>
           <nav>
@@ -54,10 +56,12 @@ export default function AppScreen({ title, subtitle, activeHref, perms, navOrder
             {back ? (
               <Link href={back.href} className="kx-back"><Icon name="arrowLeft" size={18} />{back.label}</Link>
             ) : null}
-            <header className="kx-title">
-              <h1>{title}</h1>
-              {subtitle ? <p>{subtitle}</p> : null}
-            </header>
+            {crm ? null : (
+              <header className="kx-title">
+                <h1>{title}</h1>
+                {subtitle ? <p>{subtitle}</p> : null}
+              </header>
+            )}
             {children}
           </div>
         </main>

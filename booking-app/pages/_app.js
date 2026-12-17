@@ -5,6 +5,7 @@ import { SessionProvider } from 'next-auth/react';
 import MobileShell from '@/components/shell/MobileShell';
 import '@/styles/globals.css';
 import '@/styles/shell.css';
+import '@/styles/command.css';
 
 export default function App({ Component, pageProps: { session, ...pageProps } }) {
   const { pathname } = useRouter();

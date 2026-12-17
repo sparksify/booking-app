@@ -1,0 +1,63 @@
+{
+  "projects": [
+    {
+      "id": "franchise-tape",
+      "name": "Franchise Tape",
+      "summary": "Weekly newsletter.",
+      "goal": "Ship a useful issue every Thursday.",
+      "status": "on_track",
+      "ownerAgentId": "mira",
+      "nextMilestone": "Thursday issue ships",
+      "nextDueAt": "2026-12-18T15:00:00.000Z",
+      "blocked": false,
+      "blockedReason": "",
+      "sortOrder": 1
+    }
+  ],
+  "agents": [
+    {
+      "id": "mira",
+      "name": "Mira",
+      "role": "Newsletter editor",
+      "currentWork": "Drafting Thursday's issue",
+      "lastActiveAt": "2026-12-17T16:00:00.000Z"
+    }
+  ],
+  "assignments": [
+    { "projectId": "franchise-tape", "agentId": "mira", "roleOnProject": "Editor" }
+  ],
+  "items": [
+    {
+      "id": "ft-theme",
+      "projectId": "franchise-tape",
+      "ask": "Approve the lead for Thursday's issue",
+      "recommendation": "Open with the multi-unit ownership note.",
+      "status": "open",
+      "raisedAt": "2026-12-15T15:00:00.000Z",
+      "href": "https://drive.google.com/file/d/sample-franchise-tape-draft/view",
+      "answer": ""
+    }
+  ],
+  "activity": [
+    {
+      "id": "act-mira-draft",
+      "projectId": "franchise-tape",
+      "agentId": "mira",
+      "kind": "deliverable",
+      "title": "Drafted Thursday's issue",
+      "detail": "Waiting on a yes.",
+      "occurredAt": "2026-12-17T16:00:00.000Z",
+      "href": "https://drive.google.com/file/d/sample-franchise-tape-draft/view"
+    }
+  ],
+  "documents": [
+    {
+      "id": "doc-ft-draft",
+      "projectId": "franchise-tape",
+      "title": "Thursday issue draft",
+      "type": "draft",
+      "href": "https://drive.google.com/file/d/sample-franchise-tape-draft/view",
+      "docDate": "2026-12-17"
+    }
+  ]
+}

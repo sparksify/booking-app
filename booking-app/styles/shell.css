@@ -620,3 +620,4 @@ a.kx-summary-item:active { background: var(--kx-fill); }
   .kx-menu[data-open="true"] .kx-menu-group li, .kx-panel, .kx-spinner { animation: none !important; }
   .kx-menu { transform: none; }
 }
+
