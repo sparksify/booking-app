@@ -1,4 +1,7 @@
-import { useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/router';
+import Videos, { videosPath } from './Videos';
+import { useEffect, useMemo, useState } from 'react';
 import type { ShellProps } from '@/components/app/ui';
 import { DataTable, OutLink, SampleBanner, formatDocDate, matches, useTableSort } from './bits';
 import CommandFrame from './CommandFrame';
@@ -9,6 +12,11 @@ interface Props extends ShellProps {
 }
 
 export default function DocumentsScreen({ snapshot, perms, navOrder, platformLogo }: Props) {
+  const router = useRouter();
+  const videos = router.query.tab === 'videos';
+  const id = typeof router.query.video === 'string' ? router.query.video : '';
+  const [videoQuery, setVideoQuery] = useState('');
+  useEffect(() => setVideoQuery(''), [router.asPath]);
   const [query, setQuery] = useState('');
   const [projectId, setProjectId] = useState('all');
   const [type, setType] = useState('all');
@@ -38,15 +46,20 @@ export default function DocumentsScreen({ snapshot, perms, navOrder, platformLog
     <CommandFrame
       title="Documents"
       kicker="Files"
-      summary="Every file, across projects."
+      summary={videos ? "Your YouTube videos, summaries and transcripts." : "Every file, across projects."}
       activeHref="/dashboard/hub/documents"
-      query={query}
-      onQuery={setQuery}
-      placeholder="Search documents"
+      query={videos ? videoQuery : query}
+      onQuery={videos ? setVideoQuery : setQuery}
+      placeholder={videos ? 'Search titles and summaries' : 'Search documents'}
       perms={perms}
       navOrder={navOrder}
       platformLogo={platformLogo}
     >
+      <nav className="cc-video-nav" aria-label="Document sections">
+        <Link shallow href="/dashboard/hub/documents" aria-current={!videos ? 'page' : undefined}>Files</Link>
+        <Link shallow href={videosPath} aria-current={videos ? 'page' : undefined}>Videos</Link>
+      </nav>
+      {videos ? <Videos query={videoQuery} id={id} clearSearch={() => setVideoQuery('')} /> : <>
       <SampleBanner sample={snapshot.sample} />
       <div className="cc-toolbar">
         <label>
@@ -88,6 +101,7 @@ export default function DocumentsScreen({ snapshot, perms, navOrder, platformLog
           ))}
         </DataTable>
       )}
+      </>}
     </CommandFrame>
   );
 }

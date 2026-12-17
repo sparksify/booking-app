@@ -220,7 +220,7 @@ export default function MobileShell({ perms, navOrder, platformLogo, largeTitle 
           </button>
         </div>
       </div>
-      <QuickCapture />
+      <QuickCapture vaultEnabled={perms?.page_executive === true} />
     </>
   );
 }

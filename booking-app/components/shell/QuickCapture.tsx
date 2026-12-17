@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { newIdea, persistIdea, type Draft } from '../app/vault';
 import Icon from './icons';
 
 const KINDS = [
@@ -35,11 +36,12 @@ function recognizerCtor(): RecognizerCtor | null {
   return w.SpeechRecognition || w.webkitSpeechRecognition || null;
 }
 
-/**
- * Talk to Donna from any screen. In Phase 1 a capture only lands in this list on
- * this device; Phase 2 sends it to Donna's queue through the data layer.
- */
-export default function QuickCapture() {
+// Only ideas are persisted. Other modes remain local previews.
+export default function QuickCapture({ vaultEnabled = false }: { vaultEnabled?: boolean }) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+  const retry = useRef<{ value: string; draft: Draft } | null>(null);
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<Kind>('idea');
   const [text, setText] = useState('');
@@ -93,29 +95,48 @@ export default function QuickCapture() {
     rec.start();
   }
 
-  function send() {
+  const toVault = vaultEnabled && kind === 'idea';
+
+  async function send() {
     const value = text.trim();
-    if (!value) return;
+    if (!value || saving || listening) return;
+    if (toVault) {
+      setSaving(true);
+      setSaved(false);
+      setError('');
+      try {
+        if (retry.current?.value !== value) retry.current = { value, draft: newIdea(value) };
+        await persistIdea(retry.current.draft);
+        retry.current = null;
+        setText('');
+        setSaved(true);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Save failed. Please retry.');
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
     setItems(current => [{ id: Date.now(), kind, text: value }, ...current]);
     setText('');
   }
 
   return (
     <>
-      <button ref={openerRef} type="button" className="kx-capture-fab" aria-label="Quick capture: talk to Donna" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <button ref={openerRef} type="button" className="kx-capture-fab" aria-label="Quick capture" aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <Icon name="mic" size={26} />
       </button>
       <div className="kx-capture-scrim" data-open={open} onClick={close} aria-hidden="true" />
       <div className="kx-capture" data-open={open} role="dialog" aria-modal="true" aria-label="Quick capture" aria-hidden={!open}>
         <div className="kx-capture-head">
-          <h2>Talk to Donna</h2>
+          <h2>Quick capture</h2>
           <button type="button" className="kx-close-btn" aria-label="Close quick capture" onClick={close}>
             <Icon name="close" size={22} />
           </button>
         </div>
         <div className="kx-chips" role="radiogroup" aria-label="What is this?">
           {KINDS.map(option => (
-            <button key={option.key} type="button" role="radio" aria-checked={kind === option.key} className="kx-chip" data-active={kind === option.key} onClick={() => setKind(option.key)}>
+            <button key={option.key} type="button" role="radio" aria-checked={kind === option.key} className="kx-chip" data-active={kind === option.key} disabled={saving} onClick={() => { setKind(option.key); setSaved(false); setError(''); }}>
               {option.label}
             </button>
           ))}
@@ -126,19 +147,22 @@ export default function QuickCapture() {
           rows={4}
           value={text}
           placeholder="Record an idea, hand off a task, ask for research, or ask a question."
-          aria-label="Your message to Donna"
-          onChange={event => setText(event.target.value)}
-         
+          aria-label="Capture text" disabled={saving}
+          onChange={event => { setText(event.target.value); setSaved(false); setError(''); }}
+
         />
         <div className="kx-actions">
           {canListen ? (
-            <button type="button" className="kx-btn kx-btn-quiet" data-listening={listening} onClick={toggleListening}>
+            <button type="button" className="kx-btn kx-btn-quiet" data-listening={listening} disabled={saving} onClick={toggleListening}>
               <Icon name="mic" size={20} />{listening ? 'Listening… tap to stop' : 'Speak'}
             </button>
           ) : null}
-          <button type="button" className="kx-btn kx-btn-primary" disabled={!text.trim()} onClick={send}>Send to Donna</button>
+          <button type="button" className="kx-btn kx-btn-primary" disabled={!text.trim() || saving || listening} onClick={send}>{saving ? 'Saving…' : toVault ? 'Save to vault' : 'Keep in this tab'}</button>
         </div>
-        <p className="kx-meta">Example only: captures stay on this device until Donna’s queue is connected.</p>
+        {error && <p role="alert">{error}</p>}
+        <p role="status" className="kx-meta">{toVault
+          ? saved ? 'Saved in your Idea Vault.' : 'Ideas are saved privately as Parked.'
+          : 'Preview only. These notes disappear on reload. Nothing is sent to Donna.'}</p>
         {items.length > 0 ? (
           <ul className="kx-capture-list" aria-label="Captured on this device">
             {items.map(item => (

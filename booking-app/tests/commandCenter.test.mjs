@@ -98,78 +98,26 @@ test('a missing or empty read falls back to sample data, and a real snapshot doe
   assert.equal(live.documents[0].typeLabel, 'Draft');
 });
 
-function memoryDb() {
-  const tables = {
-    cc_projects: [],
-    cc_agents: [],
-    cc_project_agents: [],
-    cc_items: [],
-    cc_activity: [],
-    cc_documents: [],
-  };
-  return {
-    tables,
-    from(table) {
-      const state = { op: 'select', rows: [], filters: [] };
-      const api = {
-        upsert(rows) { state.op = 'upsert'; state.rows = Array.isArray(rows) ? rows : [rows]; return api; },
-        select() { state.op = 'select'; return api; },
-        delete() { state.op = 'delete'; return api; },
-        in(column, values) { state.filters.push(row => values.includes(row[column])); return api; },
-        eq(column, value) { state.filters.push(row => row[column] === value); return api; },
-        then(resolve, reject) {
-          try { resolve(run()); } catch (error) { reject(error); }
-        },
-      };
-      function key(row) {
-        return table === 'cc_project_agents' ? `${row.project_id}:${row.agent_id}` : row.id;
-      }
-      function run() {
-        const list = tables[table];
-        if (state.op === 'upsert') {
-          for (const row of state.rows) {
-            const found = list.find(existing => key(existing) === key(row));
-            if (found) Object.assign(found, row);
-            else list.push({ ...row });
-          }
-          return { error: null };
-        }
-        if (state.op === 'delete') {
-          tables[table] = list.filter(row => !state.filters.every(check => check(row)));
-          return { error: null };
-        }
-        return { data: list.filter(row => state.filters.every(check => check(row))).map(row => ({ ...row })), error: null };
-      }
-      return api;
-    },
-  };
-}
-
-test('a full snapshot upserts and then removes rows that were left out', async () => {
-  const db = memoryDb();
-  const first = normalizeSnapshot(buildSampleSnapshot(now));
-  assert.equal(first.ok, true, first.error);
-  const counts = await applySnapshot(db, first.value);
-  assert.equal(counts.projects, 7);
-  assert.equal(db.tables.cc_projects.length, 7);
-  assert.ok(db.tables.cc_documents.some(row => row.id === 'doc-rro-milestones'));
-
-  const raw = buildSampleSnapshot(now);
-  const next = normalizeSnapshot({
-    ...raw,
-    projects: raw.projects.filter(project => project.id !== 'rankrentos'),
-    agents: raw.agents.filter(agent => !['rowan', 'devon', 'priya'].includes(agent.id)),
-    assignments: raw.assignments.filter(link => link.projectId !== 'rankrentos'),
-    items: raw.items.filter(item => item.projectId !== 'rankrentos'),
-    activity: raw.activity.filter(entry => entry.projectId !== 'rankrentos'),
-    documents: raw.documents.filter(doc => doc.projectId !== 'rankrentos'),
-  });
-  assert.equal(next.ok, true, next.error);
-  await applySnapshot(db, next.value);
-  assert.deepEqual(db.tables.cc_projects.map(row => row.id).sort(), next.value.projects.map(project => project.id).sort());
-  assert.equal(db.tables.cc_documents.some(row => row.project_id === 'rankrentos'), false);
-  assert.equal(db.tables.cc_agents.some(row => row.id === 'rowan'), false);
-  assert.ok(db.tables.cc_projects.some(row => row.id === 'franchise-tape' && row.owner_agent_id === 'mira'));
+test('one RPC carries the normalized snapshot and the review decision', async () => {
+  const snapshot = normalizeSnapshot(buildSampleSnapshot(now)).value;
+  const calls = [];
+  const db = { async rpc(name, args) {
+    calls.push({ name, args });
+    return { data: { applied: false, confirmation: 'review' } };
+  } };
+  const plan = await applySnapshot(db, snapshot, { preview: true });
+  assert.equal(plan.applied, false);
+  assert.equal(calls.length, 1);
+  const { name, args } = calls[0];
+  assert.equal(name, 'cc_sync_snapshot');
+  assert.equal(args.p_preview, true);
+  assert.equal(args.p_confirmation, null);
+  assert.equal(args.p_board.documents[0].doc_type, snapshot.documents[0].type);
+  assert.equal(args.p_board.projects[0].owner_agent_id, snapshot.projects[0].ownerAgentId);
+  assert.equal(args.p_board.assignments[0].agent_id, snapshot.assignments[0].agentId);
+  await applySnapshot(db, snapshot, { confirmation: plan.confirmation });
+  assert.equal(calls[1].args.p_confirmation, 'review');
+  await assert.rejects(applySnapshot({ rpc: async () => ({ error: new Error('DB unavailable') }) }, snapshot), /DB unavailable/);
 });
 
 test('sync auth is admin or a bearer secret, and a missing secret never matches', () => {
